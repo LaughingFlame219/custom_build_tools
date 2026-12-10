@@ -1,0 +1,5 @@
+flask>=3.0
+pyyaml>=6.0
+requests>=2.31
+# Tera Term を使わず Python から直接SSHする場合のみ
+# netmiko>=4.3

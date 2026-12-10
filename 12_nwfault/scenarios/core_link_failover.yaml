@@ -1,0 +1,61 @@
+name: コア-ディストリ間リンク断 切替試験
+description: core1 Gi0/1 を shutdown し、core2 経由への迂回時間と OSPF 状態を確認する
+on_fail: continue          # 判定NGでも続行 (abort にすると即中止→自動復旧)
+
+steps:
+  - name: 事前確認
+    checks:
+      - type: ping
+        target: 10.10.0.10
+        count: 10
+        expect: {max_loss_pct: 0}
+      - type: command
+        name: core1 OSPFネイバー2本がFULL
+        device: core1
+        command: show ip ospf neighbor
+        expect:
+          regex_count: {pattern: "FULL", min: 2}
+
+  - name: リンク断 注入
+    measure:                       # 障害注入の前後で ExPing を連続実行し断時間を計測
+      targets: [10.10.0.10]        # 複数書くと宛先ごとに ExPing を同時起動
+      interval_ms: 100
+      pre_s: 3                     # 注入前のベースライン(秒)
+      duration_s: 30               # ExPing を回す合計時間(秒)。省略時は pre_s + hold + 20
+      expect: {max_outage_ms: 3000}
+    fault:
+      type: link_down
+      device: core1
+      interface: Gi0/1
+    hold: 6
+    checks:
+      - type: ping
+        name: 迂回経路で疎通
+        target: 10.10.0.10
+        count: 10
+        expect: {max_loss_pct: 0}
+      - type: command
+        name: dist1 がネイバーから消えている
+        device: core1
+        command: show ip ospf neighbor
+        expect:
+          not_contains: [dist1]
+          regex_count: {pattern: "FULL", min: 1, max: 1}
+
+  - name: 切り戻し
+    measure:
+      targets: [10.10.0.10]
+      interval_ms: 100
+      duration_s: 25
+      expect: {max_outage_ms: 1000}
+    restore: all
+    hold: 5
+    checks:
+      - type: command
+        device: core1
+        command: show ip ospf neighbor
+        expect:
+          regex_count: {pattern: "FULL", min: 2}
+      - type: http
+        url: http://10.10.0.10/
+        expect: {status: 200}

@@ -1,0 +1,27 @@
+# ツール設定 (画面の「設定」タブで編集できます)
+save_dir: ''
+device_backend: teraterm
+ping_backend: exping
+teraterm:
+  ttpmacro: C:\Program Files (x86)\teraterm5\ttpmacro.exe
+  show_window: true
+  timeout_s: 30
+  enter_before_start: 5
+  enter_after_start: 10
+  enter_after_end: 5
+  log_timestamp: true
+  login_timeout_s: 8
+exping:
+  exe: C:\Users\msloo\Desktop\10_WORK\001_Network\003_tool\ExPing.exe
+  interval_ms: 100
+  timeout_ms: 500
+  check_interval_ms: 200
+  block_size: 64
+  ttl: 255
+  hide: false
+  manage_ini: true
+naming:
+  work_folder: '{日時}_{項番}_{作業名}'
+  teraterm_log: '{項番}_{ホスト名}'
+  exping_file: '{項番}_{宛先}'
+  other_folder: '{日時}_{項番}_{作業名}'

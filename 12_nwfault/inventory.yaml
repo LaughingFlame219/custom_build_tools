@@ -1,0 +1,60 @@
+# 機器一覧 (画面の「機器」タブで編集できます。ユーザー名・パスワードはここには保存されません)
+devices:
+  RT1:
+    device_type: cisco_xe
+    host: 192.168.100.1
+    connection: ssh
+    com_port: 3
+    baud: 9600
+  core2:
+    device_type: cisco_ios
+    host: 192.168.100.12
+    connection: ssh
+    baud: 9600
+  FG:
+    device_type: fortinet
+    host: 192.168.100.254
+    connection: ssh
+    baud: 9600
+simulation:
+  convergence_ms: 1200
+  restore_outage_ms: 80
+  base_rtt_ms: 2.0
+  links:
+    L1:
+      a: core1:Gi0/1
+      b: dist1:Eth1/1
+      protocol: ospf
+    L2:
+      a: core2:Gi0/1
+      b: dist1:Eth1/2
+      protocol: ospf
+    L3:
+      a: core1:Gi0/2
+      b: core2:Gi0/2
+      protocol: ospf
+    E1:
+      a: edge1:ge-0/0/0
+      b: core1:Gi0/3
+      protocol: bgp
+      peer_ip:
+        core1: 172.16.0.1
+        edge1: 172.16.0.2
+    E2:
+      a: edge1:ge-0/0/1
+      b: core2:Gi0/3
+      protocol: bgp
+      peer_ip:
+        core2: 172.16.1.1
+        edge1: 172.16.1.2
+  targets:
+    10.10.0.10:
+    - - L1
+    - - L3
+      - L2
+    203.0.113.1:
+    - - E1
+    - - E2
+  netem:
+    netem1:eth1:
+      link: L1
