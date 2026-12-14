@@ -102,6 +102,7 @@ def open_device_edit_window(index, devices):
          sg.Combo(["cisco", "fortigate", "paloalto"], default_value=device.get("type", "cisco"),
                   key="type", readonly=True)],
         [sg.Text("VDOM (FortiGate)", size=(16, 1)), sg.Input(device.get("vdom", ""), key="vdom")],
+        [sg.Text("GUIパス (Cisco)", size=(16, 1)), sg.Input(device.get("gui_path", "/webui/"), key="gui_path")],
         [sg.Text("プロトコル", size=(16, 1)),
          sg.Combo(["https", "http"], default_value=device.get("protocol", "https"),
                   key="protocol", readonly=True)],
@@ -136,6 +137,11 @@ def open_device_edit_window(index, devices):
                 "vdom": values["vdom"],
                 "protocol": values["protocol"],
             })
+
+            if values["type"] == "cisco":
+                new_device["gui_path"] = values["gui_path"].strip() or "/webui/"
+            else:
+                new_device.pop("gui_path", None)
 
             if index is None:
                 devices.append(new_device)

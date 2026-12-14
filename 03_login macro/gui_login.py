@@ -512,23 +512,35 @@ def _open_gui(device, url, protocol, keep_open, post_login=None):
 # ---------------------------------------------------------
 # FortiGate
 # ---------------------------------------------------------
-# ログイン直後に出る案内画面（/prompt/fortigate-setup 等）の「後で」ボタンを、
-# Shadow DOM の中も含めて探してクリックする
-_JS_CLICK_LATER = """
+# テキストでボタン等を探してクリックする（Shadow DOM の中も探索。表示中の要素のみ）
+_JS_CLICK_TEXT = """
 const labels = arguments[0];
+const pickLast = arguments[1];
+const hits = [];
 function walk(root) {
   for (const el of root.querySelectorAll('*')) {
-    if (el.shadowRoot && walk(el.shadowRoot)) return true;
-    const t = (el.innerText || el.textContent || '').trim();
+    if (el.shadowRoot) walk(el.shadowRoot);
     const clickable = el.tagName === 'BUTTON' || el.tagName === 'A' ||
                       el.getAttribute('role') === 'button';
-    if (clickable && labels.includes(t)) { el.click(); return true; }
+    if (!clickable || el.disabled) continue;
+    const t = (el.innerText || el.textContent || '').trim();
+    if (!labels.includes(t)) continue;
+    if (el.getClientRects().length === 0) continue;
+    hits.push(el);
   }
-  return false;
 }
-return walk(document);
+walk(document);
+if (!hits.length) return false;
+(pickLast ? hits[hits.length - 1] : hits[0]).click();
+return true;
 """
 _LATER_LABELS = ["後で", "Later", "スキップ", "Skip"]
+
+
+def click_text(driver, labels, last=False):
+    """表示中のボタン/リンクのうち、テキストが labels のどれかと一致するものをクリック。
+    クリックできたら True。last=True なら最前面（最後）の要素を押す。"""
+    return bool(driver.execute_script(_JS_CLICK_TEXT, labels, last))
 
 
 def dismiss_fortigate_prompts(driver, protocol, host, timeout=10):
@@ -541,7 +553,7 @@ def dismiss_fortigate_prompts(driver, protocol, host, timeout=10):
         if "/prompt/" in driver.current_url:
             quiet_since = None
             try:
-                if driver.execute_script(_JS_CLICK_LATER, _LATER_LABELS):
+                if click_text(driver, _LATER_LABELS):
                     sleep_alive(driver, 1)
                     continue
             except WebDriverException:
@@ -583,3 +595,15 @@ def _close_palo_popups(driver):
 def open_paloalto_gui(device, protocol="https", keep_open=False):
     url = f"{protocol}://{device['host'].strip()}/"
     return _open_gui(device, url, protocol, keep_open, post_login=_close_palo_popups)
+
+
+# ---------------------------------------------------------
+# Cisco（IOS-XE WebUI: Catalyst 9800 WLC など）
+# ---------------------------------------------------------
+def open_cisco_gui(device, protocol="https", keep_open=False):
+    """既定のログインURLは /webui/。機種で違う場合は devices.yaml の gui_path で指定"""
+    path = (device.get("gui_path") or "/webui/").strip()
+    if not path.startswith("/"):
+        path = "/" + path
+    url = f"{protocol}://{device['host'].strip()}{path}"
+    return _open_gui(device, url, protocol, keep_open)

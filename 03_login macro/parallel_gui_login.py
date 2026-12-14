@@ -2,13 +2,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 from gui_login import (
     CANCEL, close_driver, is_reuse_mode,
-    open_fortigate_gui, open_paloalto_gui,
+    open_cisco_gui, open_fortigate_gui, open_paloalto_gui,
 )
 from fortigate_get_config import fortigate_get_config
 from paloalto_get_config import paloalto_get_config
 
 MAX_GUI_WORKERS = 3
-GUI_TYPES = ("fortigate", "paloalto")
+GUI_TYPES = ("fortigate", "paloalto", "cisco")     # GUIログイン対応
+CONFIG_TYPES = ("fortigate", "paloalto")            # GUIコンフィグ取得対応
 
 
 def _workers():
@@ -24,6 +25,8 @@ def _open(device, keep_open):
         return open_fortigate_gui(device, protocol, keep_open)
     if device.get("type") == "paloalto":
         return open_paloalto_gui(device, protocol, keep_open)
+    if device.get("type") == "cisco":
+        return open_cisco_gui(device, protocol, keep_open)
     return None, f"[INFO] {device.get('name', '?')}: GUI非対応の機器種別です"
 
 
@@ -58,8 +61,9 @@ def _get_config_worker(device):
 
     if CANCEL.is_set():
         return name, f"[SKIP] {name}: 中止されたためスキップしました"
-    if device.get("type") not in GUI_TYPES:
-        return name, f"[INFO] {name}: コンフィグ取得未対応の機器種別です"
+    if device.get("type") not in CONFIG_TYPES:
+        return name, (f"[INFO] {name}: GUIでのコンフィグ取得は未対応です"
+                      "（Cisco は『コマンド実行』の show running-config を使用）")
 
     driver = None
     try:
