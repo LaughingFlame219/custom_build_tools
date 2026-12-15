@@ -1,0 +1,72 @@
+<?xml version="1.0"?>
+<config version="10.2.0" urldb="paloaltonetworks" detail-version="10.2.3">
+<devices><entry name="localhost.localdomain">
+<network>
+ <interface><ethernet>
+  <entry name="ethernet1/1"><layer3><ip><entry name="10.0.1.1/24"/></ip></layer3></entry>
+  <entry name="ethernet1/2"><layer3><ip><entry name="203.0.113.2/24"/></ip></layer3></entry>
+  <entry name="ethernet1/3"><layer3><dhcp-client><enable>yes</enable></dhcp-client></layer3></entry>
+ </ethernet></interface>
+ <virtual-router><entry name="default"><interface><member>ethernet1/1</member><member>ethernet1/2</member></interface>
+  <routing-table><ip><static-route><entry name="def"><destination>0.0.0.0/0</destination><nexthop><ip-address>203.0.113.1</ip-address></nexthop><interface>ethernet1/2</interface></entry></static-route></ip></routing-table></entry></virtual-router>
+</network>
+<vsys><entry name="vsys1">
+ <zone>
+  <entry name="trust"><network><layer3><member>ethernet1/1</member></layer3></network></entry>
+  <entry name="untrust"><network><layer3><member>ethernet1/2</member></layer3></network></entry>
+  <entry name="dmz"><network><layer3><member>ethernet1/3</member></layer3></network></entry>
+ </zone>
+ <address>
+  <entry name="lan"><ip-netmask>10.0.1.0/24</ip-netmask><tag><member>x</member></tag><description>日本語説明</description></entry>
+  <entry name="web"><ip-netmask>10.0.2.10</ip-netmask></entry>
+  <entry name="rng"><ip-range>10.0.3.1-10.0.3.20</ip-range></entry>
+  <entry name="fq"><fqdn>www.example.com</fqdn></entry>
+  <entry name="wild"><ip-wildcard>10.0.0.0/0.0.255.255</ip-wildcard></entry>
+  <entry name="pub"><ip-netmask>203.0.113.50</ip-netmask></entry>
+  <entry name="v6"><ip-netmask>2001:db8::/32</ip-netmask></entry>
+ </address>
+ <address-group>
+  <entry name="dag1"><dynamic><filter>'tag1' and 'tag2'</filter></dynamic></entry>
+  <entry name="grp"><static><member>lan</member><member>web</member><member>block-edl</member></static></entry>
+  <entry name="grp2"><static><member>grp</member><member>rng</member></static></entry>
+ </address-group>
+ <external-list>
+  <entry name="block-edl"><type><ip><recurring><hourly/></recurring><url>http://x/list.txt</url></ip></type></entry>
+  <entry name="dbl-edl"><type><predefined-ip><url>x</url></predefined-ip></type></entry>
+  <entry name="domain-edl"><type><domain><recurring><daily><at>01</at></daily></recurring><url>http://x/d.txt</url></domain></type></entry>
+  <entry name="url-edl"><type><url><recurring><daily><at>01</at></daily></recurring><url>http://x/u.txt</url></url></type></entry>
+ </external-list>
+ <service>
+  <entry name="tcp8443"><protocol><tcp><port>8443</port><override><no/></override></tcp></protocol></entry>
+  <entry name="multi"><protocol><tcp><port>80,443,8000-8010</port><source-port>1024-65535</source-port></tcp></protocol></entry>
+  <entry name="udp53"><protocol><udp><port>53</port></udp></protocol></entry>
+ </service>
+ <service-group><entry name="sg"><members><member>tcp8443</member><member>udp53</member><member>service-http</member></members></entry></service-group>
+ <application-group><entry name="ag"><members><member>ssl</member><member>web-browsing</member><member>my-custom-app</member></members></entry></application-group>
+ <application-filter><entry name="af"><category><member>business-systems</member></category></entry></application-filter>
+ <application><entry name="my-custom-app"><category>networking</category><default><port><member>tcp/9999</member></port></default></entry></application>
+ <profile-group><entry name="pg"><virus><member>default</member></virus></entry></profile-group>
+ <rulebase>
+  <security><rules>
+   <entry name="r-edl-src"><from><member>untrust</member></from><to><member>trust</member></to><source><member>block-edl</member></source><destination><member>any</member></destination><application><member>any</member></application><service><member>any</member></service><action>deny</action></entry>
+   <entry name="r-edl-dst"><from><member>trust</member></from><to><member>untrust</member></to><source><member>lan</member></source><destination><member>dbl-edl</member><member>pub</member></destination><application><member>ssl</member></application><service><member>application-default</member></service><action>deny</action><profile-setting><group><member>pg</member></group></profile-setting></entry>
+   <entry name="r-profiles"><from><member>trust</member></from><to><member>untrust</member></to><source><member>grp2</member></source><destination><member>any</member></destination><application><member>ag</member></application><service><member>application-default</member></service><action>allow</action><profile-setting><profiles><virus><member>default</member></virus><spyware><member>strict</member></spyware><url-filtering><member>default</member></url-filtering></profiles></profile-setting><log-setting>fwd</log-setting></entry>
+   <entry name="r-af"><from><member>trust</member></from><to><member>untrust</member></to><source><member>lan</member></source><destination><member>any</member></destination><application><member>af</member><member>dns</member></application><service><member>sg</member><member>multi</member></service><action>allow</action></entry>
+   <entry name="r-dag"><from><member>trust</member></from><to><member>dmz</member></to><source><member>dag1</member></source><destination><member>domain-edl</member></destination><application><member>any</member></application><service><member>application-default</member></service><action>allow</action></entry>
+   <entry name="r-url"><from><member>trust</member></from><to><member>untrust</member></to><source><member>lan</member></source><destination><member>url-edl</member><member>fq</member><member>wild</member><member>v6</member></destination><application><member>web-browsing</member></application><service><member>application-default</member></service><action>allow</action><source-user><member>any</member></source-user><category><member>any</member></category></entry>
+   <entry name="r-nosvc"><from><member>any</member></from><to><member>any</member></to><source><member>any</member></source><destination><member>any</member></destination><application><member>any</member></application><action>drop</action></entry>
+   <entry name="r-sch"><from><member>trust</member></from><to><member>untrust</member></to><source><member>lan</member></source><destination><member>any</member></destination><application><member>any</member></application><service><member>any</member></service><action>allow</action><schedule>s1</schedule><tag><member>t</member></tag></entry>
+  </rules></security>
+  <nat><rules>
+   <entry name="n-static-edl"><from><member>trust</member></from><to><member>untrust</member></to><source><member>block-edl</member><member>web</member></source><destination><member>any</member></destination><service>any</service><source-translation><static-ip><translated-address>pub</translated-address><bi-directional>yes</bi-directional></static-ip></source-translation></entry>
+   <entry name="n-edl"><from><member>trust</member></from><to><member>untrust</member></to><source><member>block-edl</member></source><destination><member>dbl-edl</member></destination><service>any</service><source-translation><dynamic-ip-and-port><interface-address><interface>ethernet1/2</interface></interface-address></dynamic-ip-and-port></source-translation></entry>
+   <entry name="n-snat"><from><member>trust</member></from><to><member>untrust</member></to><source><member>lan</member></source><destination><member>any</member></destination><service>any</service><source-translation><dynamic-ip-and-port><interface-address><interface>ethernet1/2</interface><ip>203.0.113.2/24</ip></interface-address></dynamic-ip-and-port></source-translation></entry>
+   <entry name="n-dnat"><from><member>untrust</member></from><to><member>untrust</member></to><source><member>any</member></source><destination><member>pub</member></destination><service>tcp8443</service><destination-translation><translated-address>web</translated-address><translated-port>443</translated-port></destination-translation></entry>
+   <entry name="n-dip"><from><member>trust</member></from><to><member>untrust</member></to><source><member>lan</member></source><destination><member>any</member></destination><service>any</service><source-translation><dynamic-ip><translated-address><member>pub</member><member>block-edl</member></translated-address><fallback><translated-address><member>pub</member></translated-address></fallback></dynamic-ip></source-translation></entry>
+   <entry name="n-static"><from><member>trust</member></from><to><member>untrust</member></to><source><member>web</member></source><destination><member>any</member></destination><service>any</service><source-translation><static-ip><translated-address>block-edl</translated-address><bi-directional>yes</bi-directional></static-ip></source-translation></entry>
+   <entry name="n-none"><from><member>trust</member></from><to><member>untrust</member></to><source><member>dag1</member></source><destination><member>dbl-edl</member></destination><service>any</service><to-interface>ethernet1/2</to-interface></entry>
+   <entry name="n-dst-edl"><from><member>any</member></from><to><member>any</member></to><source><member>any</member></source><destination><member>dbl-edl</member></destination><service>any</service><destination-translation><translated-address>block-edl</translated-address></destination-translation></entry>
+  </rules></nat>
+ </rulebase>
+</entry></vsys>
+</entry></devices></config>

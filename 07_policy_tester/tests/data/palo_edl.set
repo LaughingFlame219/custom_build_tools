@@ -1,0 +1,109 @@
+set deviceconfig system hostname fw1
+set network interface ethernet ethernet1/1 layer3 ip 10.0.1.1/24
+set network interface ethernet ethernet1/2 layer3 ip 203.0.113.2/24
+set network interface ethernet ethernet1/3 layer3 dhcp-client enable yes
+set network virtual-router default interface [ ethernet1/1 ethernet1/2 ]
+set network virtual-router default routing-table ip static-route def destination 0.0.0.0/0
+set network virtual-router default routing-table ip static-route def nexthop ip-address 203.0.113.1
+set zone trust network layer3 ethernet1/1
+set zone untrust network layer3 ethernet1/2
+set zone dmz network layer3 ethernet1/3
+set address lan ip-netmask 10.0.1.0/24
+set address lan description "日本語 説明"
+set address web ip-netmask 10.0.2.10
+set address rng ip-range 10.0.3.1-10.0.3.20
+set address fq fqdn www.example.com
+set address pub ip-netmask 203.0.113.50
+set address-group dag1 dynamic filter "'tag1' and 'tag2'"
+set address-group grp static [ lan web block-edl ]
+set address-group grp2 static [ grp rng ]
+set external-list block-edl type ip recurring hourly
+set external-list block-edl type ip url http://x/list.txt
+set external-list dbl-edl type ip url http://x/l2.txt
+set external-list domain-edl type domain url http://x/d.txt
+set service tcp8443 protocol tcp port 8443
+set service multi protocol tcp port 80,443,8000-8010
+set service multi protocol tcp source-port 1024-65535
+set service-group sg members [ tcp8443 service-http ]
+set application-group ag members [ ssl web-browsing my-custom-app ]
+set profile-group pg virus default
+set rulebase security rules r-edl-src from untrust
+set rulebase security rules r-edl-src to trust
+set rulebase security rules r-edl-src source block-edl
+set rulebase security rules r-edl-src destination any
+set rulebase security rules r-edl-src application any
+set rulebase security rules r-edl-src service any
+set rulebase security rules r-edl-src action deny
+set rulebase security rules r-edl-dst from trust
+set rulebase security rules r-edl-dst to untrust
+set rulebase security rules r-edl-dst source lan
+set rulebase security rules r-edl-dst destination [ dbl-edl pub ]
+set rulebase security rules r-edl-dst application ssl
+set rulebase security rules r-edl-dst service application-default
+set rulebase security rules r-edl-dst action deny
+set rulebase security rules r-edl-dst profile-setting group pg
+set rulebase security rules r-prof from trust
+set rulebase security rules r-prof to untrust
+set rulebase security rules r-prof source grp2
+set rulebase security rules r-prof destination any
+set rulebase security rules r-prof application ag
+set rulebase security rules r-prof service application-default
+set rulebase security rules r-prof action allow
+set rulebase security rules r-prof profile-setting profiles virus default
+set rulebase security rules r-prof profile-setting profiles spyware strict
+set rulebase security rules r-prof profile-setting profiles url-filtering default
+set rulebase security rules r-prof log-setting fwd
+set rulebase security rules r-dag from trust
+set rulebase security rules r-dag to dmz
+set rulebase security rules r-dag source dag1
+set rulebase security rules r-dag destination domain-edl
+set rulebase security rules r-dag application any
+set rulebase security rules r-dag service application-default
+set rulebase security rules r-dag action allow
+set rulebase nat rules n-static-edl from trust
+set rulebase nat rules n-static-edl to untrust
+set rulebase nat rules n-static-edl source [ block-edl web ]
+set rulebase nat rules n-static-edl destination any
+set rulebase nat rules n-static-edl service any
+set rulebase nat rules n-static-edl source-translation static-ip translated-address pub
+set rulebase nat rules n-static-edl source-translation static-ip bi-directional yes
+set rulebase nat rules n-edl from trust
+set rulebase nat rules n-edl to untrust
+set rulebase nat rules n-edl source block-edl
+set rulebase nat rules n-edl destination dbl-edl
+set rulebase nat rules n-edl service any
+set rulebase nat rules n-edl source-translation dynamic-ip-and-port interface-address interface ethernet1/2
+set rulebase nat rules n-snat from trust
+set rulebase nat rules n-snat to untrust
+set rulebase nat rules n-snat source lan
+set rulebase nat rules n-snat destination any
+set rulebase nat rules n-snat service any
+set rulebase nat rules n-snat source-translation dynamic-ip-and-port interface-address interface ethernet1/2
+set rulebase nat rules n-snat source-translation dynamic-ip-and-port interface-address ip 203.0.113.2/24
+set rulebase nat rules n-dnat from untrust
+set rulebase nat rules n-dnat to untrust
+set rulebase nat rules n-dnat source any
+set rulebase nat rules n-dnat destination pub
+set rulebase nat rules n-dnat service tcp8443
+set rulebase nat rules n-dnat destination-translation translated-address web
+set rulebase nat rules n-dnat destination-translation translated-port 443
+set rulebase nat rules n-dip from trust
+set rulebase nat rules n-dip to untrust
+set rulebase nat rules n-dip source lan
+set rulebase nat rules n-dip destination any
+set rulebase nat rules n-dip service any
+set rulebase nat rules n-dip source-translation dynamic-ip translated-address [ pub block-edl ]
+set rulebase nat rules n-dip source-translation dynamic-ip fallback translated-address pub
+set rulebase nat rules n-static from trust
+set rulebase nat rules n-static to untrust
+set rulebase nat rules n-static source web
+set rulebase nat rules n-static destination any
+set rulebase nat rules n-static service any
+set rulebase nat rules n-static source-translation static-ip translated-address block-edl
+set rulebase nat rules n-static source-translation static-ip bi-directional yes
+set rulebase nat rules n-dst-edl from any
+set rulebase nat rules n-dst-edl to any
+set rulebase nat rules n-dst-edl source any
+set rulebase nat rules n-dst-edl destination dbl-edl
+set rulebase nat rules n-dst-edl service any
+set rulebase nat rules n-dst-edl destination-translation translated-address block-edl

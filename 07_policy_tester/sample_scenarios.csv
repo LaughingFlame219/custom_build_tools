@@ -1,0 +1,26 @@
+protocol,src-ip,src-port(option),src-nat-ip(option),is-receiver-physical(option),dst-nat-ip(option),dst-nat-port (option),dst-ip,dst-port,url/domain(option),anti-virus(option),timeout(option),try(option),expect,result,ping-traceroute,description
+icmp,10.113.10.71,,,,,,192.77.56.22,,,,,,drop,,,policy: 90 | action: deny | src: BAD | dst: Hinemos | services: ALL
+http,10.113.10.71,,,,,,192.77.56.22,80,,,,,drop,,,policy: 90 | action: deny | src: BAD | dst: Hinemos | services: ALL
+https,10.113.10.71,,,,,,192.77.56.22,443,,,,,drop,,,policy: 90 | action: deny | src: BAD | dst: Hinemos | services: ALL
+dns,10.113.10.71,,,,,,192.77.56.22,53,,,,,drop,,,policy: 90 | action: deny | src: BAD | dst: Hinemos | services: ALL
+http,10.113.10.70,,,,,,192.77.56.22,8080,,,,,pass,,,policy: 100 | action: accept | src: NWGRP | dst: Hinemos | services: HTTP[8080]
+tcp,10.113.10.70,,,,,,192.77.56.22,8081,,,,,drop,,,policy: 100 | action: accept | src: NWGRP | dst: Hinemos | services: HTTP[8080] | test: neg-port | note: 許可ポートの隣 / どのポリシーにもマッチせず暗黙deny
+http,10.113.10.71,,,,,,192.77.56.22,8080,,,,,drop,,,policy: 100 | action: accept | src: NWGRP | dst: Hinemos | services: HTTP[8080] | test: neg-src | note: 許可送信元の隣のIP / policy90が先にマッチ
+https,10.113.10.1,,,,,,192.77.56.22,443,,,,,pass,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | note: SNAT有効(src-nat-ipは要設定)"
+tcp,10.113.10.1,,,,,,192.77.56.22,444,,,,,drop,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | test: neg-port | note: 許可ポートの隣 / どのポリシーにもマッチせず暗黙deny / SNAT有効(src-nat-ipは要設定)"
+tcp,10.113.10.1,,,,,,192.77.56.22,9000,,,,,pass,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | note: SNAT有効(src-nat-ipは要設定)"
+tcp,10.113.10.1,,,,,,192.77.56.22,9010,,,,,pass,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | note: SNAT有効(src-nat-ipは要設定)"
+tcp,10.113.10.1,,,,,,192.77.56.22,9005,,,,,pass,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | note: SNAT有効(src-nat-ipは要設定)"
+icmp,10.113.10.1,,,,,,192.77.56.22,,,,,,pass,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | note: SNAT有効(src-nat-ipは要設定)"
+https,10.113.10.254,,,,,,192.77.56.22,443,,,,,pass,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | note: SNAT有効(src-nat-ipは要設定)"
+tcp,10.113.10.254,,,,,,192.77.56.22,444,,,,,drop,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | test: neg-port | note: 許可ポートの隣 / どのポリシーにもマッチせず暗黙deny / SNAT有効(src-nat-ipは要設定)"
+tcp,10.113.10.254,,,,,,192.77.56.22,9000,,,,,pass,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | note: SNAT有効(src-nat-ipは要設定)"
+tcp,10.113.10.254,,,,,,192.77.56.22,9010,,,,,pass,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | note: SNAT有効(src-nat-ipは要設定)"
+tcp,10.113.10.254,,,,,,192.77.56.22,9005,,,,,pass,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | note: SNAT有効(src-nat-ipは要設定)"
+icmp,10.113.10.254,,,,,,192.77.56.22,,,,,,pass,,,"policy: 110 | action: accept | src: NWNET | dst: Hinemos | services: WEB-ALL,PING | note: SNAT有効(src-nat-ipは要設定)"
+https,10.113.10.1,,,,,,203.0.113.10,443,www.example.com,,,,pass,,,policy: 120 | action: accept | src: NWNET | dst: ext-site | services: HTTPS
+tcp,10.113.10.1,,,,,,203.0.113.10,444,,,,,drop,,,policy: 120 | action: accept | src: NWNET | dst: ext-site | services: HTTPS | test: neg-port | note: 許可ポートの隣 / どのポリシーにもマッチせず暗黙deny
+https,10.113.10.254,,,,,,203.0.113.10,443,www.example.com,,,,pass,,,policy: 120 | action: accept | src: NWNET | dst: ext-site | services: HTTPS
+tcp,10.113.10.254,,,,,,203.0.113.10,444,,,,,drop,,,policy: 120 | action: accept | src: NWNET | dst: ext-site | services: HTTPS | test: neg-port | note: 許可ポートの隣 / どのポリシーにもマッチせず暗黙deny
+https,192.0.2.1,,,,192.168.100.10,8443,203.0.113.50,443,,,,,pass,,,policy: to-vip-web | action: accept | src: all | dst: VIP-WEB | services: HTTPS
+tcp,192.0.2.1,,,,192.168.100.10,8443,203.0.113.50,444,,,,,drop,,,policy: to-vip-web | action: accept | src: all | dst: VIP-WEB | services: HTTPS | test: neg-port | note: 許可ポートの隣 / どのポリシーにもマッチせず暗黙deny
