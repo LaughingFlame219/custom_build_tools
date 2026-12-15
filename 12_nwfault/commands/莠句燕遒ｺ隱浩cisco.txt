@@ -1,5 +1,0 @@
-! show 系 (! で始まる行はコメント)
-show version
-show ip interface brief
-show ip ospf neighbor
-show ip route summary
