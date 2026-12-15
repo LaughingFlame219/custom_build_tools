@@ -1,0 +1,56 @@
+name: 回線品質劣化 (遅延・ジッタ・ロス) 試験
+description: netem1 で L1 に遅延・ロスを注入し、RTT とロス率が想定通りか確認する
+
+steps:
+  - name: ベースライン
+    checks:
+      - type: ping
+        target: 10.10.0.10
+        count: 20
+        expect: {max_loss_pct: 0, max_rtt_avg_ms: 10}
+
+  - name: 遅延50ms±10ms 注入
+    fault:
+      type: impairment
+      device: netem1
+      interface: eth1
+      delay_ms: 50
+      jitter_ms: 10
+    hold: 2
+    checks:
+      - type: ping
+        name: RTTが40〜70msに増加
+        target: 10.10.0.10
+        count: 20
+        expect: {min_rtt_avg_ms: 40, max_rtt_avg_ms: 70}
+
+  - name: 遅延解除
+    restore: all
+    hold: 1
+
+  - name: ロス5%・破損1% 注入
+    fault:
+      type: impairment
+      device: netem1
+      interface: eth1
+      loss_pct: 5
+      corrupt_pct: 1
+    hold: 2
+    checks:
+      - type: ping
+        name: ロスが発生しているがサービスは継続
+        target: 10.10.0.10
+        count: 50
+        expect: {max_loss_pct: 20}
+      - type: http
+        url: http://10.10.0.10/
+        expect: {status: 200}
+
+  - name: 復旧確認
+    restore: all
+    hold: 2
+    checks:
+      - type: ping
+        target: 10.10.0.10
+        count: 20
+        expect: {max_loss_pct: 0, max_rtt_avg_ms: 10}

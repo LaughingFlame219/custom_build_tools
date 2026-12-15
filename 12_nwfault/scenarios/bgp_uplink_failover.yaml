@@ -1,0 +1,48 @@
+name: BGPアップリンク断 (Junos) 試験
+description: edge1 ge-0/0/0 を disable し、BGP セッション断と外部宛ての迂回を確認する
+on_fail: abort
+
+steps:
+  - name: 事前確認
+    checks:
+      - type: command
+        name: core1 BGPセッション確立
+        device: core1
+        command: show ip bgp summary
+        expect: {contains: ["172.16.0.2"]}
+      - type: ping
+        name: core1 から外部宛て疎通
+        from: core1
+        target: 203.0.113.1
+        count: 5
+        expect: {max_loss_pct: 0}
+
+  - name: アップリンク断
+    measure:
+      target: 203.0.113.1
+      interval_ms: 100
+      expect: {max_outage_ms: 5000}
+    fault:
+      type: link_down
+      device: edge1
+      interface: ge-0/0/0
+    hold: 5
+    checks:
+      - type: command
+        name: core1 のBGPピアが消えている
+        device: core1
+        command: show ip bgp summary
+        expect: {not_contains: ["172.16.0.2"]}
+      - type: ping
+        target: 203.0.113.1
+        count: 10
+        expect: {max_loss_pct: 0}
+
+  - name: 復旧
+    restore: all
+    hold: 3
+    checks:
+      - type: command
+        device: core1
+        command: show ip bgp summary
+        expect: {contains: ["172.16.0.2"]}

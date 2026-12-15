@@ -1,0 +1,53 @@
+# 機器一覧
+# device_type: cisco_ios / cisco_xe / cisco_nxos / cisco_xr / arista_eos / juniper_junos / linux
+# ユーザー名・パスワードはここに書かず、画面の「機器」タブで機器ごとに登録します (暗号化して保存)。
+# 接続方法・COM番号・ログインマクロも「機器」タブで変更できます (device_settings.yaml に保存され、こちらより優先)。
+#
+# 接続方法 connection: ssh / telnet / console / macro (ログインマクロ)
+#   console のときは com_port (COM番号) と baud (速度) を使います。
+#   macro のときは login_macro に TTL ファイルを指定します。
+# Tera Term がプロンプトを判定する正規表現 prompt は、ホスト名を入れて指定すると確実です。
+# 公開鍵認証なら keyfile: 'C:\keys\id_rsa' を書きます。
+devices:
+  core1:
+    device_type: cisco_ios
+    host: 192.0.2.11
+    connection: ssh
+    com_port: 3                        # コンソール接続を選んだときの COM 番号
+    baud: 9600
+    prompt: 'core1[^\r\n]*[#>] ?$'     # 省略時は機種ごとの汎用パターン
+  core2:
+    device_type: cisco_ios
+    host: 192.0.2.12
+  dist1:
+    device_type: cisco_nxos
+    host: 192.0.2.21
+  edge1:
+    device_type: juniper_junos
+    host: 192.0.2.31
+  netem1:
+    # core1-dist1 間に挟んだ Linux ブリッジ (遅延/ロス注入用)。sudo で tc を実行できること
+    device_type: linux
+    host: 192.0.2.41
+
+# ------------------------------------------------------------------
+# シミュレーションモード用のトポロジ (実機試験では使われません)
+#   core1 ─L1(netem1経由)─ dist1 ─ server 10.10.0.10
+#     │L3                    │L2
+#   core2 ──────────────────┘
+#   edge1 ─E1─ core1 / edge1 ─E2─ core2   (BGP)
+simulation:
+  convergence_ms: 1200      # 優先経路断から迂回完了までの時間
+  restore_outage_ms: 80     # 切り戻し時の瞬断
+  base_rtt_ms: 2.0
+  links:
+    L1: {a: "core1:Gi0/1", b: "dist1:Eth1/1", protocol: ospf}
+    L2: {a: "core2:Gi0/1", b: "dist1:Eth1/2", protocol: ospf}
+    L3: {a: "core1:Gi0/2", b: "core2:Gi0/2", protocol: ospf}
+    E1: {a: "edge1:ge-0/0/0", b: "core1:Gi0/3", protocol: bgp, peer_ip: {core1: 172.16.0.1, edge1: 172.16.0.2}}
+    E2: {a: "edge1:ge-0/0/1", b: "core2:Gi0/3", protocol: bgp, peer_ip: {core2: 172.16.1.1, edge1: 172.16.1.2}}
+  targets:
+    10.10.0.10: [[L1], [L3, L2]]
+    203.0.113.1: [[E1], [E2]]
+  netem:
+    "netem1:eth1": {link: L1}

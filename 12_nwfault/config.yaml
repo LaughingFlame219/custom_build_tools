@@ -1,0 +1,34 @@
+# ツール設定
+# 保存先フォルダの初期値 (空なら このツールの results フォルダ)。画面でも毎回変更できます
+#   例: 'D:\作業ログ'   'C:\Users\%USERNAME%\Documents\NW試験'   '\\fileserver\share\エビデンス'
+save_dir: ''
+
+# 機器操作:  teraterm (Tera Term マクロ) / netmiko (Python から直接SSH)
+device_backend: teraterm
+# 疎通確認(ping判定)と切替時間計測: exping / os (OS の ping コマンド)
+ping_backend: exping
+
+teraterm:
+  ttpmacro: 'C:\Program Files (x86)\teraterm5\ttpmacro.exe'
+  show_window: true        # false にすると Tera Term を非表示で実行
+  timeout_s: 30            # プロンプト待ちのタイムアウト(秒)
+  enter_before_start: 5    # 開始: コマンド前に Enter を押す回数
+  enter_after_start: 10    # 開始: コマンド後に Enter を押す回数
+  enter_after_end: 5       # 終了: コマンド後に Enter を押す回数
+
+exping:
+  exe: 'C:\tools\ExPing\ExPing.exe'   # ツール専用に ExPing をコピーしておくことを推奨
+  interval_ms: 100         # 切替時間計測の実行間隔 (PingWait)
+  timeout_ms: 500          # 応答待ち (TimeOut)。小さいほど断時間の分解能が上がる
+  check_interval_ms: 200   # 判定用 ping の実行間隔
+  block_size: 64
+  ttl: 255
+  hide: false              # true で -H (タスクバー非表示)
+  manage_ini: true         # ExPing.ini の結果自動削除・ポップアップを自動で無効化する
+
+# ファイル名のルール (画面の「設定」タブで変更できます)
+naming:
+  work_folder: '{日時}_{項番}_{作業名}'
+  teraterm_log: '{項番}_{ホスト名}'
+  exping_file: '{項番}_{宛先}'
+  other_folder: '{日時}_{項番}_{作業名}'
