@@ -452,6 +452,8 @@ def save_debug(driver, tag):
         stem = DEBUG_DIR / f"{safe(tag)}_{datetime.now():%Y%m%d-%H%M%S}"
         driver.save_screenshot(str(stem) + ".png")
         Path(str(stem) + ".html").write_text(driver.page_source, encoding="utf-8")
+        Path(str(stem) + ".txt").write_text(
+            f"URL: {driver.current_url}\nTITLE: {driver.title}\n", encoding="utf-8")
     except Exception:
         pass
 
@@ -459,6 +461,184 @@ def save_debug(driver, tag):
 # ---------------------------------------------------------
 # ログイン共通  戻り値: (driver or None, メッセージ)
 # ---------------------------------------------------------
+# ---------------------------------------------------------
+# ログインフォーム検出（iframe 内も探索）/ 入力 / 証明書警告
+# ---------------------------------------------------------
+_USER_XPATH = ("preceding::input[not(@type) or @type='text' or @type='email' or @type='tel']"
+               "[not(@disabled) and not(@readonly)]")
+_CERT_MARKERS = ("プライベートではありません", "Your connection isn't private",
+                 "NET::ERR_CERT", "ERR_CERT_")
+_LOGIN_LABELS = ["Login", "Log In", "Log in", "Sign In", "Sign in", "ログイン", "Submit"]
+
+
+def skip_cert_warning(driver):
+    """証明書警告ページなら『詳細設定』→『…に進む』で通過する。警告でなければ False"""
+    try:
+        text = driver.find_element(By.TAG_NAME, "body").text
+    except WebDriverException:
+        return False
+    if not any(m in text for m in _CERT_MARKERS):
+        return False
+    try:
+        driver.execute_script(
+            "const d=document.getElementById('details-button'); if(d) d.click();"
+            "const p=document.getElementById('proceed-link'); if(p) p.click();")
+        time.sleep(0.5)
+        driver.execute_script(
+            "const p=document.getElementById('proceed-link'); if(p) p.click();")
+    except WebDriverException:
+        return False
+    return True
+
+
+def find_login_form(driver, depth=2):
+    """表示中のパスワード欄と、その直前のユーザ欄を探す（iframe 内も探索）。
+    見つかったらその frame に切り替えたまま (user_el or None, pass_el) を返す。
+    見つからなければ最上位に戻して None。"""
+    driver.switch_to.default_content()
+
+    def search(level):
+        pw = find_visible(driver, By.CSS_SELECTOR, PASSWORD_CSS)
+        if pw:
+            user = None
+            for e in reversed(pw.find_elements(By.XPATH, _USER_XPATH)):
+                try:
+                    if e.is_displayed():
+                        user = e
+                        break
+                except WebDriverException:
+                    pass
+            if user is None:
+                user = find_visible(driver, By.CSS_SELECTOR, USER_CSS)
+            return user, pw
+        if level >= depth:
+            return None
+        count = len(driver.find_elements(By.CSS_SELECTOR, "iframe, frame"))
+        for i in range(count):
+            try:
+                frames = driver.find_elements(By.CSS_SELECTOR, "iframe, frame")
+                driver.switch_to.frame(frames[i])
+            except (WebDriverException, IndexError):
+                continue
+            found = search(level + 1)
+            if found:
+                return found
+            driver.switch_to.parent_frame()
+        return None
+
+    found = search(0)
+    if not found:
+        driver.switch_to.default_content()
+    return found
+
+
+def login_form_present(driver) -> bool:
+    found = find_login_form(driver)
+    driver.switch_to.default_content()
+    return found is not None
+
+
+def fill_input(driver, element, value):
+    """入力して、値が入っていなければ JS で設定（input/change イベント付き）"""
+    try:
+        element.click()
+        element.clear()
+        element.send_keys(value)
+    except WebDriverException:
+        pass
+    if (element.get_attribute("value") or "") != value:
+        driver.execute_script(
+            "const e=arguments[0],v=arguments[1];"
+            "const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
+            "set.call(e,v);"
+            "e.dispatchEvent(new Event('input',{bubbles:true}));"
+            "e.dispatchEvent(new Event('change',{bubbles:true}));",
+            element, value)
+
+
+def submit_login(driver, pass_el):
+    btn = find_visible(driver, By.CSS_SELECTOR, SUBMIT_CSS)
+    if btn:
+        btn.click()
+    elif not click_text(driver, _LOGIN_LABELS):
+        pass_el.send_keys(Keys.ENTER)
+
+
+# Shadow DOM / 同一オリジン iframe の中まで探索し、パスワード欄（type=password、または
+# name/id/placeholder に pass 等を含む、見た目だけ伏せ字の欄）とその直前のユーザ欄を操作する
+_JS_LOGIN = """
+const mode = arguments[0], user = arguments[1], pass = arguments[2], labels = arguments[3];
+function collect(root, out) {
+  for (const el of root.querySelectorAll('*')) {
+    if (el.shadowRoot) collect(el.shadowRoot, out);
+    if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+      try { if (el.contentDocument) collect(el.contentDocument, out); } catch (e) {}
+    }
+    out.push(el);
+  }
+  return out;
+}
+const all = collect(document, []);
+const inputs = all.filter(e => e.tagName === 'INPUT');
+const vis = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+const info = inputs.map(e => [e.type, e.name, e.id, e.placeholder, vis(e) ? 'v' : 'h'].join('|'));
+const isPass = e => {
+  if (e.type === 'password') return true;
+  if (e.type !== 'text' && e.type !== '') return false;
+  const ts = getComputedStyle(e).webkitTextSecurity;
+  if (ts && ts !== 'none') return true;
+  return /pass|pwd|パスワード/i.test([e.name, e.id, e.placeholder,
+          e.getAttribute('aria-label') || '', e.autocomplete].join(' '));
+};
+const pw = inputs.find(e => vis(e) && !e.disabled && isPass(e));
+if (mode === 'probe') return {present: !!pw, info: info};
+if (!pw) return {ok: false, info: info};
+let us = null;
+for (let i = inputs.indexOf(pw) - 1; i >= 0; i--) {
+  const e = inputs[i];
+  if (vis(e) && !e.disabled && !e.readOnly && ['text', 'email', 'tel', ''].includes(e.type)) { us = e; break; }
+}
+if (!us) return {ok: false, info: info};
+const setv = (e, v) => {
+  e.focus();
+  try {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    set.call(e, v);
+  } catch (x) { e.value = v; }
+  for (const t of ['input', 'change', 'blur']) e.dispatchEvent(new Event(t, {bubbles: true}));
+};
+setv(us, user); setv(pw, pass);
+const btns = all.filter(e => (e.tagName === 'BUTTON' || e.getAttribute('role') === 'button' ||
+                              (e.tagName === 'INPUT' && e.type === 'submit')) && vis(e) && !e.disabled);
+const label = e => (e.innerText || e.value || e.textContent || '').trim();
+const btn = btns.find(e => e.type === 'submit') || btns.find(e => labels.includes(label(e)));
+if (btn) { btn.click(); return {ok: true, clicked: true, info: info}; }
+pw.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true}));
+pw.dispatchEvent(new KeyboardEvent('keyup', {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true}));
+return {ok: true, clicked: false, info: info};
+"""
+
+
+def js_login_probe(driver):
+    """JS で探した結果: (ログイン欄が見えているか, 入力欄の一覧)"""
+    driver.switch_to.default_content()
+    try:
+        r = driver.execute_script(_JS_LOGIN, "probe", "", "", _LOGIN_LABELS) or {}
+    except WebDriverException:
+        return False, []
+    return bool(r.get("present")), r.get("info", [])
+
+
+def js_login_fill(driver, user, password):
+    driver.switch_to.default_content()
+    return driver.execute_script(_JS_LOGIN, "fill", user, password, _LOGIN_LABELS) or {}
+
+
+def login_present_any(driver) -> bool:
+    """Selenium でも JS でも、ログイン欄が見えていなければ False"""
+    return login_form_present(driver) or js_login_probe(driver)[0]
+
+
 def _open_gui(device, url, protocol, keep_open, post_login=None):
     name = device.get("name", device["host"])
     user = device["username"].strip()
@@ -471,21 +651,43 @@ def _open_gui(device, url, protocol, keep_open, post_login=None):
         if err:
             raise ConnectionError(f"接続できません: {err}（{protocol.upper()} で合っているか確認）")
 
-        user_el = wait_visible_any(driver, [(By.CSS_SELECTOR, USER_CSS)])
-        pass_el = wait_visible_any(driver, [(By.CSS_SELECTOR, PASSWORD_CSS)])
-        user_el.clear()
-        user_el.send_keys(user)
-        pass_el.clear()
-        pass_el.send_keys(password)
+        def form_ready(d):
+            skip_cert_warning(d)                     # 証明書警告が出ていれば通過
+            found = find_login_form(d)               # ① 通常の DOM / iframe
+            if found:
+                return "sel", found
+            if js_login_probe(d)[0]:                 # ② Shadow DOM など
+                return "js", None
+            return False
 
-        btn = find_visible(driver, By.CSS_SELECTOR, SUBMIT_CSS)
-        if btn:
-            btn.click()
+        try:
+            mode, form = wait_until(
+                driver, form_ready, get_timeout("login_timeout", LOGIN_TIMEOUT))
+        except TimeoutException:
+            driver.switch_to.default_content()
+            inputs = js_login_probe(driver)[1]
+            listing = ", ".join(inputs[:8]) if inputs else "入力欄なし"
+            raise RuntimeError(
+                f"ログイン欄が見つかりません URL={driver.current_url} "
+                f"TITLE={driver.title} INPUTS=[{listing}]")
+
+        if mode == "sel":
+            user_el, pass_el = form
+            if user_el is None:
+                raise RuntimeError("ユーザー名の入力欄が見つかりません")
+            fill_input(driver, user_el, user)
+            fill_input(driver, pass_el, password)
+            submit_login(driver, pass_el)
+            driver.switch_to.default_content()
         else:
-            pass_el.send_keys(Keys.ENTER)
+            result = js_login_fill(driver, user, password)
+            if not result.get("ok"):
+                raise RuntimeError(
+                    "ログイン欄への入力に失敗しました INPUTS=["
+                    + ", ".join(result.get("info", [])[:8]) + "]")
 
-        # 成功判定：パスワード欄が消える（失敗時は残るのでタイムアウト）
-        wait_until(driver, lambda d: find_visible(d, By.CSS_SELECTOR, PASSWORD_CSS) is None,
+        # 成功判定：パスワード欄が消える。失敗時は残るのでタイムアウト
+        wait_until(driver, lambda d: not login_present_any(d),
                    get_timeout("login_timeout", LOGIN_TIMEOUT))
         sleep_alive(driver, 1)
         if post_login:
@@ -500,9 +702,9 @@ def _open_gui(device, url, protocol, keep_open, post_login=None):
             return None, stop
 
         if isinstance(e, TimeoutException):
-            reason = "接続または認証がタイムアウトしました（ID/パスワード/URLを確認）"
+            reason = "ログイン完了を確認できません（ID/パスワードの誤り、または追加の画面が出ている可能性）"
         else:
-            reason = (str(e).splitlines() or [repr(e)])[0]
+            reason = " ".join(str(e).split()) or repr(e)
         if driver:
             save_debug(driver, f"{name}_login")
             close_driver(driver)
