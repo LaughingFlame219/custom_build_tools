@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NW障害試験 自動化</title>
+<style>
+:root{
+  --bg:#f5f6f8;--panel:#fff;--ink:#1c2230;--muted:#6b7385;--line:#e2e5eb;
+  --accent:#2457d6;--ok:#178a4c;--ng:#c8312b;--warn:#b7791f;--fault:#8a3ffc;--restore:#0f7c8c;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#12151b;--panel:#1a1e26;--ink:#e6e9ef;--muted:#8d95a7;--line:#2a303b;
+  --accent:#6b95ff;--ok:#3ccf7f;--ng:#ff6b63;--warn:#e8b34b;--fault:#b48cff;--restore:#3cc4d4;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+header{display:flex;align-items:center;gap:20px;padding:0 20px;height:52px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0;font-weight:650;white-space:nowrap}
+nav{display:flex;gap:2px;overflow-x:auto}
+nav button{border:0;background:none;color:var(--muted);padding:15px 12px;font:inherit;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+nav button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+main{max-width:1180px;margin:0 auto;padding:20px}
+.view{display:none}.view.on{display:block}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+h2{font-size:16px;margin:0 0 12px}h3{font-size:14px;margin:0 0 8px}
+.muted{color:var(--muted)}.small{font-size:12px}
+button.b{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 13px;border-radius:7px;font:inherit;cursor:pointer}
+button.b:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{background:var(--ng);border-color:var(--ng);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;cursor:pointer}
+.card:hover{border-color:var(--accent)}
+.card .t{font-weight:600;margin-bottom:4px}
+textarea{width:100%;min-height:440px;font:13px/1.5 var(--mono);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:12px;resize:vertical;tab-size:2}
+input[type=text]{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
+.errs{color:var(--ng);font-size:13px;margin:8px 0 0;padding-left:18px}
+.okmsg{color:var(--ok);font-size:13px;margin-top:8px}
+.badge{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid currentColor}
+.s-passed{color:var(--ok)}.s-failed,.s-error{color:var(--ng)}.s-running{color:var(--accent)}.s-aborted{color:var(--warn)}.s-pending{color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+@media(max-width:880px){.layout{grid-template-columns:1fr}}
+.step{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:10px}
+.step .hd{display:flex;gap:8px;align-items:center;font-weight:600}
+.check{display:flex;gap:8px;padding:4px 0;font-size:13px;border-top:1px dashed var(--line)}
+.check:first-of-type{border-top:0}
+.mark{width:18px;flex:none;font-weight:700}
+details summary{cursor:pointer;color:var(--muted);font-size:12px}
+pre{font:12px/1.45 var(--mono);background:var(--bg);border-radius:6px;padding:8px;overflow:auto;max-height:240px;margin:6px 0 0;white-space:pre-wrap}
+.log{font:12px/1.6 var(--mono);height:520px;overflow:auto;background:var(--bg);border-radius:8px;padding:10px}
+.log div{white-space:pre-wrap}
+.l-step{color:var(--accent);font-weight:700;margin-top:6px}.l-fault{color:var(--fault);font-weight:600}.l-restore{color:var(--restore);font-weight:600}
+.l-cmd{color:var(--muted)}.l-pass{color:var(--ok)}.l-fail,.l-error{color:var(--ng)}.l-warn{color:var(--warn)}.l-debug{display:none}
+.chart{width:100%;height:130px;display:block;margin-top:6px}
+.kv{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-top:6px}
+.kv b{font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
+.modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
+.modal.on{display:flex}
+.modal .box{background:var(--panel);border-radius:12px;padding:20px;max-width:460px;width:100%}
+.mode{display:inline-block;font-size:11px;padding:1px 7px;border-radius:4px;background:var(--bg);color:var(--muted);margin-left:6px}
+.mode.real{background:var(--ng);color:#fff}
+select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
+input[type=number]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);width:90px}
+label.opt{display:inline-flex;gap:5px;align-items:center;font-size:13px}
+.sec-title{font-size:12px;color:var(--muted);margin:12px 0 4px;font-weight:600}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.st{font-size:12px;font-weight:600}
+.st-run{color:var(--accent)}.st-ok{color:var(--ok)}.st-ng{color:var(--ng)}.st-wait{color:var(--muted)}
+.sess{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.devchk{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:7px;padding:5px 10px;margin:0 6px 6px 0;font-size:13px;cursor:pointer}
+.tablewrap{overflow-x:auto}
+.savebox{border:1px dashed var(--line);border-radius:8px;padding:8px 10px;margin-top:12px}
+.path{font:12px var(--mono);color:var(--muted);word-break:break-all}
+.devcard{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.devcard .grid{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;align-items:center;margin-top:8px}
+.devcard .grid label{font-size:12px;color:var(--muted)}
+.devcard input[type=text],.devcard input[type=password]{width:100%;max-width:420px}
+input[type=password]{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
+.tag{font-size:11px;border-radius:4px;padding:0 6px;border:1px solid currentColor}
+.grid2{display:grid;grid-template-columns:130px 1fr;gap:8px 10px;align-items:center}
+.grid2>label{font-size:12px;color:var(--muted)}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 9px;margin:0 4px 4px 0;font-size:12px;cursor:pointer;background:var(--bg)}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.nm-row{margin-bottom:10px}.nm-row input{width:100%;font-family:var(--mono)}
+.nm-ex{font:12px var(--mono);color:var(--ok);margin-top:2px;word-break:break-all}
+.preview{font:12px var(--mono);color:var(--muted);background:var(--bg);border-radius:6px;padding:6px 8px;margin:-4px 0 12px;word-break:break-all}
+.devrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:6px}
+.devrow.on{border-color:var(--accent)}
+.devrow .nm{min-width:150px}
+.dv-cmds{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.dv-cmds textarea{min-height:90px;margin-top:4px}
+.dv-cmds select{margin-top:2px;font-size:12px;padding:3px 6px}
+@media(max-width:700px){.dv-cmds{grid-template-columns:1fr}}
+.devrow input[type=number]{width:70px}
+.bigbtn{font-size:15px;padding:10px 22px}
+.ngnow{color:#fff;background:var(--ng);border-radius:4px;padding:0 6px;font-size:12px;font-weight:700}
+.phase{display:inline-block;font-size:11px;border-radius:4px;padding:0 5px;margin-right:4px;background:var(--bg);color:var(--muted)}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px}
+legend{font-weight:650;font-size:13px;padding:0 6px}
+.tablewrap th,.tablewrap td{white-space:nowrap;padding:7px 8px}
+
+/* ---- 作業タブ ---- */
+.wtop{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
+.tplbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.tplbar select{min-width:220px}
+.wgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px}
+@media(max-width:960px){.wgrid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.step-h{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:15px}
+.step-h .num{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.sum{font-size:12px;color:var(--muted);background:var(--bg);border-radius:99px;padding:1px 10px}
+.sum.ok{color:var(--ok)}
+.fld{display:flex;flex-direction:column;gap:2px}.fld>span{font-size:12px;color:var(--muted)}
+.cmdgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:700px){.cmdgrid{grid-template-columns:1fr}}
+details.adv{margin-top:10px}details.adv>summary{font-size:12px;color:var(--muted)}
+button.sm{padding:4px 10px;font-size:12px}
+.actionbar{position:sticky;bottom:0;z-index:4;display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:0 -4px 16px #0001;margin-top:4px}
+.startbtn{font-size:16px;padding:11px 30px;font-weight:700}
+.devonly{display:none}body.dev .devonly{display:inline-block}
+/* ---- 実行中ビュー ---- */
+.runhead{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.timer{font:700 34px/1 var(--mono);letter-spacing:1px;font-variant-numeric:tabular-nums}
+.endbtn{font-size:17px;padding:12px 34px;font-weight:700;background:var(--ng);border-color:var(--ng);color:#fff;border-radius:10px}
+.stepper{display:flex;gap:0;margin:4px 0 16px}
+.stepper div{flex:1;text-align:center;font-size:12px;padding:6px 4px;border-bottom:3px solid var(--line);color:var(--muted)}
+.stepper div.done{border-color:var(--ok);color:var(--ok)}
+.stepper div.cur{border-color:var(--accent);color:var(--accent);font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel);border-left:5px solid var(--line)}
+.tile.ok{border-left-color:var(--ok)}.tile.ng{border-left-color:var(--ng);background:color-mix(in srgb,var(--ng) 8%,var(--panel))}
+.tile.run{border-left-color:var(--accent)}.tile.err{border-left-color:var(--ng)}
+.tile .t1{font-weight:700;font-size:14px}.tile .t2{font-size:12px;color:var(--muted)}
+.tile .nums{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12px}.tile .nums span{white-space:nowrap}.tile .nums b{font-size:15px;font-variant-numeric:tabular-nums}
+.sect{font-size:13px;font-weight:700;margin:16px 0 8px;display:flex;gap:8px;align-items:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>NW障害試験 自動化</h1>
+  <nav>
+    <button data-v="work" class="on">作業</button>
+    <button data-v="exping">ExPing</button>
+    <button data-v="teraterm">Tera Term</button>
+    <button data-v="devices">機器</button>
+    <button data-v="settings">設定</button>
+  </nav>
+</header>
+<main>
+
+<!-- 作業 -->
+<section id="v-work" class="view on">
+ <div id="ws-form-view">
+  <div class="wtop">
+    <div class="grow"><h2 style="margin:0">作業</h2>
+      <div class="muted small">「開始」で ExPing と Tera Term のログ取得を始め、「終了」でコマンド実行・ログ保存・ExPing 保存まで行います</div></div>
+    <div class="tplbar">
+      <span class="small" style="font-weight:600">作業テンプレート</span>
+      <select id="ws-tpl" onchange="loadTemplate()"><option value="">選択すると全項目を読み込み…</option></select>
+      <button class="b" type="button" onclick="saveTemplate()" title="今の入力内容をまるごと保存">保存</button>
+      <button class="b" type="button" onclick="deleteTemplate()">削除</button>
+    </div>
+  </div>
+  <div class="wgrid">
+   <div>
+    <div class="card step">
+      <div class="step-h"><span class="num">1</span><b>基本情報</b><span class="grow"></span><span class="sum" id="sum-basic"></span></div>
+      <div class="row">
+        <label class="fld"><span>項番</span><input type="text" id="ws-no" placeholder="例: 3-1" style="width:100px"></label>
+        <label class="fld grow"><span>作業名</span><input type="text" id="ws-name" placeholder="例: core1 IOS更新" style="width:100%"></label>
+      </div>
+      <div class="preview" id="ws-preview" style="margin:10px 0 0"></div>
+      <div class="savebox" data-key="work">
+          <div class="row"><span class="small" style="font-weight:600">保存先</span>
+            <input type="text" class="sv-dir" spellcheck="false" style="flex:1;min-width:200px">
+            <button class="b" type="button" onclick="pickFolder(this)">参照…</button></div>
+          <label class="opt" style="margin-top:4px"><input type="checkbox" class="sv-sub"> 作業ごとにフォルダを分ける (オフ: 保存先に全部まとめて保存)</label>
+        </div>
+    </div>
+    <div class="card step">
+      <div class="step-h"><span class="num">2</span><b>ExPing の宛先</b><span class="grow"></span><span class="sum" id="sum-exp"></span></div>
+      <div class="row">
+        <select id="ws-tg-preset" onchange="loadPreset('ws-targets')"></select>
+        <button class="b" type="button" onclick="savePreset('ws-targets')">リストを保存</button>
+      </div>
+      <textarea id="ws-targets" spellcheck="false" style="min-height:120px;margin-top:6px" placeholder="1行に1宛先。半角スペースの後は備考&#10;10.10.0.10 サーバ1&#10;10.10.0.20 サーバ2"></textarea>
+      <details class="adv"><summary>詳細 (間隔・タイムアウト)</summary>
+        <div class="row small" style="margin-top:6px">間隔 <input type="number" id="ws-iv" value="100" min="10"> ms
+          タイムアウト <input type="number" id="ws-to" value="500" min="10"> ms</div>
+      </details>
+    </div>
+   </div>
+   <div>
+    <div class="card step">
+      <div class="step-h"><span class="num">3</span><b>Tera Term の機器とコマンド</b><span class="grow"></span><span class="sum" id="sum-tt"></span></div>
+      <div class="muted small" style="margin-bottom:6px">使う機器にチェック。機器ごとに違うコマンドは各行の「コマンド」から</div>
+      <div id="ws-devs"></div>
+      <div class="cmdgrid">
+        <div>
+          <div class="row"><b class="small grow">開始時のコマンド (共通)</b><label class="opt"><input type="checkbox" id="ws-st-config"> 設定投入</label></div>
+          <div class="row" style="margin-top:2px"><select id="ws-st-preset" onchange="loadPreset('ws-start')"></select><button class="b sm" type="button" onclick="savePreset('ws-start')">保存</button></div>
+          <textarea id="ws-start" spellcheck="false" style="min-height:110px;margin-top:4px">show clock
+show ip interface brief</textarea>
+        </div>
+        <div>
+          <div class="row"><b class="small grow">終了時のコマンド (共通)</b><label class="opt"><input type="checkbox" id="ws-en-config"> 設定投入</label></div>
+          <div class="row" style="margin-top:2px"><select id="ws-en-preset" onchange="loadPreset('ws-end')"></select><button class="b sm" type="button" onclick="savePreset('ws-end')">保存</button></div>
+          <textarea id="ws-end" spellcheck="false" style="min-height:110px;margin-top:4px">show clock
+show ip interface brief</textarea>
+        </div>
+      </div>
+      <details class="adv"><summary>詳細 (タイミング・ログ)</summary>
+        <div class="small" style="margin-top:6px">開始: ExPing 起動から <input type="number" id="ws-pre" value="3" min="0"> 秒後に Tera Term 接続</div>
+        <div class="small" style="margin-top:4px">終了: ログ保存から <input type="number" id="ws-post" value="3" min="0"> 秒後に ExPing 終了・保存</div>
+        <label class="opt" style="margin-top:4px"><input type="checkbox" id="ws-ts" checked> Tera Term ログにタイムスタンプを付ける</label>
+        <div class="muted small" style="margin-top:4px">Enter の自動入力回数は「設定」タブで変更できます</div>
+      </details>
+    </div>
+   </div>
+  </div>
+  <div id="ws-msg"></div>
+  <div class="actionbar">
+    <div class="grow"><div id="ws-summary" class="small"></div>
+      <div class="small muted">過去の作業: <select id="ws-list" onchange="if(this.value){openWork(this.value)}" style="font-size:12px;padding:2px 6px;max-width:320px"></select></div></div>
+    <button class="b devonly" onclick="startWork(true)">シミュレーション</button>
+    <button class="b primary bigbtn startbtn" onclick="startWork(false)">▶ 開始</button>
+  </div>
+ </div>
+ <div id="ws-run-view" style="display:none"></div>
+</section>
+
+<!-- シナリオ -->
+<section id="v-scenarios" class="view">
+  <div id="scn-list">
+    <div class="row" style="margin-bottom:12px"><h2 class="grow" style="margin:0">試験シナリオ</h2>
+      <button class="b" onclick="newScenario()">＋ 新規シナリオ</button></div>
+    <div class="cards" id="cards"></div>
+  </div>
+  <div id="scn-edit" style="display:none">
+    <div class="panel">
+      <div class="row" style="margin-bottom:10px">
+        <button class="b" onclick="showList()">← 一覧</button>
+        <input type="text" id="scn-id" placeholder="ファイル名(英数字)" style="width:240px">
+        <span class="grow"></span>
+        <button class="b" onclick="validateScn()">検証</button>
+        <button class="b" onclick="saveScn()">保存</button>
+        <button class="b" onclick="delScn()">削除</button>
+      </div>
+      <textarea id="scn-yaml" spellcheck="false"></textarea>
+<div class="savebox" data-key="runs">
+        <div class="row"><span class="small" style="font-weight:600">証跡の保存先</span>
+          <input type="text" class="sv-dir" spellcheck="false" style="flex:1;min-width:220px">
+          <button class="b" type="button" onclick="pickFolder(this)">参照…</button></div>
+        <label class="opt" style="margin-top:4px"><input type="checkbox" class="sv-sub"> 作業ごとにフォルダを分ける (オフ: 保存先に全部まとめて保存)</label>
+      </div>
+      <div id="scn-msg"></div>
+      <div class="row" style="margin-top:12px">
+        <span class="grow muted small">ドライラン: コマンドを表示するだけ / シミュレーション: 仮想トポロジで実行 / 実機: SSHで機器に投入</span>
+        <button class="b" onclick="runScn('dry')">ドライラン</button>
+        <button class="b primary" onclick="runScn('sim')">シミュレーション実行</button>
+        <button class="b danger" onclick="runScn('real')">実機で実行…</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 実行 -->
+<section id="v-run" class="view">
+  <div id="run-empty" class="panel muted">実行中の試験はありません。シナリオ画面から実行してください。</div>
+  <div id="run-body" style="display:none">
+    <div class="panel row">
+      <div class="grow">
+        <div style="font-weight:650;font-size:15px" id="run-name"></div>
+        <div class="muted small" id="run-meta"></div>
+      </div>
+      <span class="badge" id="run-status"></span>
+      <button class="b danger" id="btn-cancel" onclick="cancelRun()">中断して復旧</button>
+      <button class="b" id="btn-csv" onclick="exportCsv()">CSV</button>
+      <button class="b" id="btn-json" onclick="exportJson()">JSON</button>
+    </div>
+    <div class="layout">
+      <div class="panel"><h3>ステップと判定</h3><div id="run-steps"></div></div>
+      <div><div class="panel"><h3>ログ</h3><div class="log" id="run-log"></div></div>
+      <div class="panel" id="files-panel" style="display:none"><h3>証跡ファイル</h3>
+        <div class="muted small" style="margin-bottom:6px">Tera Term のマクロ・操作ログ、ExPing の結果ファイル</div><div id="run-wd"></div><div id="run-files" class="small"></div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ExPing -->
+<section id="v-exping" class="view">
+  <div class="layout">
+    <div class="panel">
+      <h2>ExPing を宛先ごとに起動</h2>
+      <div class="row">
+        <select id="tg-preset"><option value="">保存した宛先リスト…</option></select>
+        <button class="b" onclick="loadPreset('targets')">読込</button>
+        <button class="b" onclick="savePreset('targets')">名前を付けて保存</button>
+        <button class="b" onclick="delPreset('targets')">削除</button>
+      </div>
+      <div class="sec-title">宛先 (1行1宛先。半角スペースの後は備考 / # で始まる行は注釈)</div>
+      <textarea id="tg-text" spellcheck="false" style="min-height:200px">10.10.0.10 サーバ1
+10.10.0.20 サーバ2</textarea>
+      <div class="sec-title">実行条件</div>
+      <div class="row">
+        <label class="opt"><input type="radio" name="tg-mode" value="count" checked> 回数</label>
+        <input type="number" id="tg-count" value="100" min="1"> 回
+        <label class="opt" style="margin-left:12px"><input type="radio" name="tg-mode" value="time"> 時間</label>
+        <input type="number" id="tg-min" value="10" min="0.1" step="0.5"> 分
+      </div>
+      <div class="row" style="margin-top:6px">
+        <label class="opt"><input type="radio" name="tg-mode" value="manual"> 止めるまで連続 (「停止して保存」でそこまでの結果を保存)</label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="small">実行間隔</span><input type="number" id="tg-iv" value="100" min="10"> ms
+        <span class="small" style="margin-left:8px">タイムアウト</span><input type="number" id="tg-to" value="500" min="10"> ms
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="small">項番</span><input type="text" id="tg-no" placeholder="例: 3-1" style="width:90px">
+        <span class="small">名前</span><input type="text" id="tg-name" placeholder="例: 作業前確認" style="width:200px">
+      </div>
+      <div class="muted small" style="margin-top:10px">宛先ごとに ExPing.exe を1つずつ起動します。回数・時間指定は ping 終了時に、連続は停止時に結果 (CSV) を保存します。</div>
+<div class="savebox" data-key="exping">
+        <div class="row"><span class="small" style="font-weight:600">保存先</span>
+          <input type="text" class="sv-dir" spellcheck="false" style="flex:1;min-width:220px">
+          <button class="b" type="button" onclick="pickFolder(this)">参照…</button></div>
+        <label class="opt" style="margin-top:4px"><input type="checkbox" class="sv-sub"> 作業ごとにフォルダを分ける (オフ: 保存先に全部まとめて保存)</label>
+      </div>
+      <div id="tg-msg"></div>
+      <div class="row" style="margin-top:12px;justify-content:flex-end">
+        <button class="b devonly" onclick="startExping(true)">シミュレーション</button>
+        <button class="b primary" onclick="startExping(false)">ExPing 起動</button>
+      </div>
+    </div>
+    <div class="panel"><h2>実行状況と保存結果</h2><div id="exp-sessions" class="muted">まだ実行していません</div></div>
+  </div>
+</section>
+
+<!-- Tera Term -->
+<section id="v-teraterm" class="view">
+  <div class="layout">
+    <div class="panel">
+      <h2>Tera Term でログを取りながらコマンド実行</h2>
+      <div class="sec-title">機器と接続方法 (複数選択すると同時に実行)</div>
+      <div id="tt-devs"></div>
+      <div class="row" style="margin-top:8px">
+        <select id="cm-preset"><option value="">保存したコマンド…</option></select>
+        <button class="b" onclick="loadPreset('commands')">読込</button>
+        <button class="b" onclick="savePreset('commands')">名前を付けて保存</button>
+        <button class="b" onclick="delPreset('commands')">削除</button>
+      </div>
+      <div class="sec-title">コマンド (共通。1行1コマンド / ! で始まる行はコメント。機器ごとに変えるときは上の「コマンド」から)</div>
+      <textarea id="tt-cmds" spellcheck="false" style="min-height:200px">show version
+show ip interface brief</textarea>
+      <div class="sec-title">オプション</div>
+      <div class="row">
+        <label class="opt"><input type="radio" name="tt-mode" value="exec" checked> 通常実行 (show など)</label>
+        <label class="opt"><input type="radio" name="tt-mode" value="config"> 設定投入 (コンフィグモードで実行)</label>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <label class="opt"><input type="checkbox" id="tt-ts" checked> ログにタイムスタンプを付ける</label>
+        <label class="opt"><input type="checkbox" id="tt-keep"> 実行後も Tera Term を開いたまま (ログ取得継続)</label>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <span class="small">項番</span><input type="text" id="tt-no" placeholder="例: 3-1" style="width:90px">
+        <span class="small">ラベル</span><input type="text" id="tt-label" placeholder="例: 作業前ログ" style="width:200px">
+      </div>
+      <div class="muted small" style="margin-top:10px">接続後すぐにログ取得を開始し (logopen)、ページャを無効化してからコマンドを順に実行します。ログは機器ごとに保存されます。</div>
+<div class="savebox" data-key="teraterm">
+        <div class="row"><span class="small" style="font-weight:600">保存先</span>
+          <input type="text" class="sv-dir" spellcheck="false" style="flex:1;min-width:220px">
+          <button class="b" type="button" onclick="pickFolder(this)">参照…</button></div>
+        <label class="opt" style="margin-top:4px"><input type="checkbox" class="sv-sub"> 作業ごとにフォルダを分ける (オフ: 保存先に全部まとめて保存)</label>
+      </div>
+      <div id="tt-msg"></div>
+      <div class="row" style="margin-top:12px;justify-content:flex-end">
+        <button class="b devonly" onclick="startTT(true)">シミュレーション</button>
+        <button class="b primary" onclick="startTT(false)">Tera Term で実行</button>
+      </div>
+    </div>
+    <div class="panel"><h2>実行結果とログ</h2><div id="tt-jobs" class="muted">まだ実行していません</div></div>
+  </div>
+</section>
+
+<!-- 履歴 -->
+<section id="v-history" class="view">
+  <div class="panel">
+    <h2>試験履歴</h2>
+    <table><thead><tr><th>開始</th><th>シナリオ</th><th>モード</th><th>所要</th><th>結果</th></tr></thead>
+    <tbody id="hist"></tbody></table>
+  </div>
+</section>
+
+<!-- 機器 -->
+<section id="v-devices" class="view">
+  <div class="panel">
+    <div class="row"><h2 class="grow" style="margin:0">機器 (接続方法・ログイン情報)</h2><button class="b primary" onclick="toggleAdd()">＋ 機器を追加</button></div>
+    <div class="muted small" style="margin-top:6px">機器ごとにユーザー名・パスワードを登録します。パスワードは暗号化してこのPCに保存し (Windows の DPAPI)、画面やログ・マクロファイルには出しません。
+      ログインマクロを選ぶと、指定した TTL でログインした後、ログ取得とコマンド実行をこのツールが引き継ぎます。</div>
+    <div id="dev-secure"></div>
+    <div id="dev-add" style="display:none;margin-top:10px"></div>
+    <div id="devs" style="margin-top:10px"></div>
+    <pre id="dev-out" style="display:none"></pre>
+  </div>
+</section>
+
+<!-- 設定 -->
+<section id="v-settings" class="view">
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <h2>Tera Term</h2>
+        <div class="grid2">
+          <label>ttpmacro.exe</label>
+          <div class="row"><input type="text" id="st-ttpmacro" spellcheck="false" style="flex:1"><button class="b" type="button" onclick="pickExe('#st-ttpmacro')">参照…</button></div>
+          <label>画面表示</label><label class="opt"><input type="checkbox" id="st-show"> Tera Term の画面を表示する</label>
+          <label>ログ</label><label class="opt"><input type="checkbox" id="st-ts"> タイムスタンプを付ける (初期値)</label>
+          <label>プロンプト待ち</label><div class="small"><input type="number" id="st-to" min="5"> 秒 (コマンドが返ってこないとエラー)</div>
+          <label>ログイン待ち</label><div class="small"><input type="number" id="st-lto" min="2"> 秒 (Username:/Password: の待ち)</div>
+          <label>Enter 自動入力</label>
+          <div class="small">開始: コマンド前 <input type="number" id="st-e1" min="0" style="width:60px"> 回 ・ コマンド後 <input type="number" id="st-e2" min="0" style="width:60px"> 回<br>
+            終了: コマンド後 <input type="number" id="st-e3" min="0" style="width:60px"> 回 <span class="muted">(0 で送らない)</span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>ExPing</h2>
+        <div class="grid2">
+          <label>ExPing.exe</label>
+          <div class="row"><input type="text" id="st-exe" spellcheck="false" style="flex:1"><button class="b" type="button" onclick="pickExe('#st-exe')">参照…</button></div>
+          <label>実行間隔</label><div class="small"><input type="number" id="st-iv" min="10"> ms (初期値)</div>
+          <label>タイムアウト</label><div class="small"><input type="number" id="st-eto" min="10"> ms (小さいほど断時間を細かく測れる)</div>
+          <label>判定用 ping 間隔</label><div class="small"><input type="number" id="st-civ" min="10"> ms (シナリオの疎通判定)</div>
+          <label>ブロックサイズ</label><div class="small"><input type="number" id="st-bs" min="1"> バイト</div>
+          <label>画面</label><label class="opt"><input type="checkbox" id="st-hide"> タスクバーに表示しない (-H)</label>
+          <label>ExPing.ini</label><label class="opt"><input type="checkbox" id="st-ini"> 結果の自動削除・ポップアップを自動で無効にする</label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <span class="small">動作テスト</span>
+          <input type="text" id="exp-target" value="127.0.0.1" style="width:150px">
+          <button class="b" onclick="testExping()">3回 ping</button>
+          <button class="b" onclick="testExpingSave()">連続→停止して保存</button>
+        </div>
+        <pre id="exp-out" style="display:none"></pre>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <h2>保存先とファイル名</h2>
+        <div class="grid2">
+          <label>既定の保存先</label>
+          <div class="row"><input type="text" id="st-save" spellcheck="false" style="flex:1"><button class="b" type="button" onclick="pickSettingFolder()">参照…</button></div>
+        </div>
+        <div class="muted small" style="margin:4px 0 10px">各画面の「保存先」が空のときに使います。空なら このツールの results フォルダ。</div>
+        <div class="sec-title">ファイル名のルール (クリックで項目を挿入)</div>
+        <div id="nm-chips" style="margin-bottom:8px"></div>
+        <div id="nm-fields"></div>
+        <div class="muted small" style="margin-top:6px">空の項目の前後の「_」は自動で詰めます。同じ名前があるときは _2, _3 … を付けます。ExPing で項番が空のときは {項番} に宛先リストの順番が入ります。</div>
+        <div class="sec-title" style="margin-top:14px">表示</div>
+        <label class="opt"><input type="checkbox" id="st-dev" onchange="lsSet('nwf-dev', this.checked?'1':'0'); document.body.classList.toggle('dev', this.checked)"> シミュレーションボタンを表示する (実機なしの動作確認用)</label>
+        <div id="st-msg"></div>
+        <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="b primary bigbtn" onclick="saveSettings()">設定を保存</button></div>
+      </div>
+      <div class="panel">
+        <details><summary>上級者向け: 設定ファイルを直接編集</summary>
+          <div class="row" style="margin:10px 0 6px"><h3 class="grow" style="margin:0">config.yaml</h3><button class="b" onclick="saveCfg()">保存</button></div>
+          <textarea id="cfg-yaml" spellcheck="false" style="min-height:220px"></textarea>
+          <div id="cfg-msg"></div>
+          <div class="row" style="margin:14px 0 6px"><h3 class="grow" style="margin:0">inventory.yaml</h3><button class="b" onclick="saveInv()">保存</button></div>
+          <textarea id="inv-yaml" spellcheck="false" style="min-height:220px"></textarea>
+          <div id="inv-msg"></div>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="modal" id="confirm">
+  <div class="box">
+    <h2 style="color:var(--ng)">実機で障害を注入します</h2>
+    <p class="small">対象機器にSSHで接続し、シナリオのコマンドを投入します。終了・中断・エラー時は自動で元に戻しますが、実行前に以下を確認してください。</p>
+    <ul class="small" id="confirm-list"></ul>
+    <label class="small row"><input type="checkbox" id="confirm-chk"> 作業許可・影響範囲を確認済み</label>
+    <div class="row" style="margin-top:14px;justify-content:flex-end">
+      <button class="b" onclick="closeConfirm()">キャンセル</button>
+      <button class="b danger" id="confirm-go" disabled>実行する</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const api = async (url, opt = {}) => {
+  const r = await fetch(url, {headers: {'Content-Type': 'application/json'}, ...opt,
+    body: opt.body ? JSON.stringify(opt.body) : undefined});
+  const ct = r.headers.get('content-type') || '';
+  const d = ct.includes('json') ? await r.json() : await r.text();
+  if (!r.ok && !(d && d.errors)) throw new Error(typeof d === 'string' ? d.slice(0, 200) : r.status);
+  return d;
+};
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const STATUS = {passed:'合格',failed:'不合格',error:'エラー',aborted:'中断',running:'実行中',pending:'待機'};
+const fmtTime = t => t ? new Date(t*1000).toLocaleString('ja-JP',{hour12:false}) : '-';
+const hhmmss = t => new Date(t*1000).toLocaleTimeString('ja-JP',{hour12:false});
+
+// ------------------------------------------------ タブ
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
+function show(v){
+  initSaveBoxes();
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  if (v === 'history') loadHistory();
+  if (v === 'devices') loadDevices();
+  if (v === 'settings') loadSettings();
+  if (v === 'scenarios') loadScenarios();
+  if (v === 'exping') { loadPresetList('targets'); pollExping(); }
+  if (v === 'teraterm') { loadPresetList('commands'); renderDevPicker('#tt-devs', 'tt'); pollTT(); }
+  if (v === 'work') loadWorkTab();
+}
+
+// ------------------------------------------------ シナリオ
+let curScn = null;
+async function loadScenarios(){
+  const list = await api('/api/scenarios');
+  $('#cards').innerHTML = list.map(s => `<div class="card" onclick="openScn('${esc(s.id)}')">
+    <div class="t">${esc(s.name)}</div><div class="muted small">${esc(s.description)}</div>
+    <div class="muted small" style="margin-top:6px">${esc(s.id)}.yaml ・ ${s.steps} ステップ</div></div>`).join('')
+    || '<div class="muted">シナリオがありません</div>';
+}
+function showList(){ $('#scn-list').style.display=''; $('#scn-edit').style.display='none'; loadScenarios(); }
+async function openScn(id){
+  const d = await api('/api/scenarios/' + encodeURIComponent(id));
+  curScn = id; $('#scn-id').value = id; $('#scn-yaml').value = d.yaml; $('#scn-msg').innerHTML = '';
+  $('#scn-list').style.display='none'; $('#scn-edit').style.display='';
+}
+function newScenario(){
+  curScn = null; $('#scn-id').value = 'new_test'; $('#scn-msg').innerHTML='';
+  $('#scn-yaml').value = `name: 新しい試験
+description: 説明
+on_fail: continue
+
+steps:
+  - name: 事前確認
+    checks:
+      - type: ping
+        target: 10.10.0.10
+        count: 5
+        expect: {max_loss_pct: 0}
+
+  - name: 障害注入
+    measure:
+      target: 10.10.0.10
+      interval_ms: 100
+      expect: {max_outage_ms: 3000}
+    fault:
+      type: link_down        # link_down / impairment
+      device: core1
+      interface: Gi0/1
+    hold: 5
+    checks:
+      - type: command
+        device: core1
+        command: show ip ospf neighbor
+        expect:
+          regex_count: {pattern: "FULL", min: 1}
+
+  - name: 復旧
+    restore: all
+    hold: 3
+`;
+  $('#scn-list').style.display='none'; $('#scn-edit').style.display='';
+}
+function showMsg(el, d, okText){
+  el.innerHTML = d.ok ? `<div class="okmsg">✓ ${okText}</div>` :
+    `<ul class="errs">${(d.errors||[]).map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`;
+}
+async function validateScn(){ showMsg($('#scn-msg'), await api('/api/validate',{method:'POST',body:{yaml:$('#scn-yaml').value}}), '問題ありません'); }
+async function saveScn(){
+  const id = $('#scn-id').value.trim();
+  const d = await api('/api/scenarios/' + encodeURIComponent(id), {method:'PUT', body:{yaml:$('#scn-yaml').value}});
+  showMsg($('#scn-msg'), d, '保存しました'); if (d.ok) curScn = id;
+}
+async function delScn(){
+  if (!curScn || !confirm(`${curScn}.yaml を削除しますか？`)) return;
+  await api('/api/scenarios/' + encodeURIComponent(curScn), {method:'DELETE'}); showList();
+}
+async function runScn(mode){
+  const body = {scenario: $('#scn-id').value.trim(), yaml: $('#scn-yaml').value,
+                simulate: mode !== 'real', dry_run: mode === 'dry', ...getSave('runs')};
+  if (mode === 'real'){
+    const v = await api('/api/validate',{method:'POST',body:{yaml:body.yaml}});
+    if (!v.ok) return showMsg($('#scn-msg'), v);
+    if (!await askConfirm(body.yaml)) return;
+    body.confirm = true;
+  }
+  const d = await api('/api/runs', {method:'POST', body});
+  if (!d.ok) return showMsg($('#scn-msg'), d);
+  openRun(d.id);
+}
+function askConfirm(yamlText){
+  const devs = [...new Set([...yamlText.matchAll(/device:\s*(\S+)/g)].map(m=>m[1]))];
+  const faults = [...yamlText.matchAll(/type:\s*(link_down|impairment)/g)].length;
+  $('#confirm-list').innerHTML = `<li>操作対象機器: <b>${devs.map(esc).join(', ')||'-'}</b></li><li>障害注入: <b>${faults} 件</b></li><li>先にドライランで投入コマンドを確認済みか</li>`;
+  $('#confirm-chk').checked = false; $('#confirm-go').disabled = true;
+  $('#confirm').classList.add('on');
+  return new Promise(res => {
+    $('#confirm-chk').onchange = e => $('#confirm-go').disabled = !e.target.checked;
+    $('#confirm-go').onclick = () => { window._confirmCancel = null; closeConfirm(); res(true); };
+    window._confirmCancel = () => res(false);
+  });
+}
+function closeConfirm(){ $('#confirm').classList.remove('on'); window._confirmCancel && window._confirmCancel(); window._confirmCancel = null; }
+
+// ------------------------------------------------ 実行表示
+let runId = null, evOffset = 0, timer = null, runData = null;
+function openRun(id){
+  runId = id; evOffset = 0; $('#run-log').innerHTML = '';
+  $('#run-empty').style.display='none'; $('#run-body').style.display='';
+  show('run'); clearTimeout(timer); poll();
+}
+async function poll(){
+  const id = runId;
+  const d = await api(`/api/runs/${id}?since=${evOffset}`);
+  if (id !== runId) return;
+  runData = d;
+  const log = $('#run-log'), atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+  log.insertAdjacentHTML('beforeend', d.events.map(e =>
+    `<div class="l-${e.level}">${hhmmss(e.ts)}  ${esc(e.msg)}</div>`).join(''));
+  evOffset += d.events.length;
+  if (atBottom) log.scrollTop = log.scrollHeight;
+  renderRun(d);
+  if (d.status === 'running' || d.status === 'pending') timer = setTimeout(poll, 700);
+}
+function renderRun(d){
+  $('#run-name').textContent = d.name;
+  const mode = d.dry_run ? '<span class="mode">ドライラン</span>' : d.simulate ? '<span class="mode">シミュレーション</span>' : '<span class="mode real">実機</span>';
+  const dur = d.finished ? `・所要 ${Math.round(d.finished - d.started)}秒` : '';
+  $('#run-meta').innerHTML = `${esc(d.id)} ・ 開始 ${fmtTime(d.started)} ${dur} ${mode}`;
+  const st = $('#run-status'); st.className = 'badge s-' + d.status; st.textContent = STATUS[d.status] || d.status;
+  const done = !['running','pending'].includes(d.status);
+  $('#btn-cancel').style.display = done ? 'none' : '';
+  $('#btn-csv').style.display = $('#btn-json').style.display = done ? '' : 'none';
+  const files = d.files || [];
+  $('#files-panel').style.display = files.length ? '' : 'none';
+  $('#run-wd').innerHTML = d.workdir ? `<div class="row" style="margin-bottom:6px"><span class="path grow">${esc(d.workdir)}</span>${folderBtn(d.workdir)}</div>` : '';
+  $('#run-files').innerHTML = files.map(f => `<div><a href="/api/runs/${encodeURIComponent(d.id)}/files/${f.split('/').map(encodeURIComponent).join('/')}">${esc(f)}</a></div>`).join('');
+  $('#run-steps').innerHTML = d.steps.map(s => {
+    const faults = (s.faults||[]).map(f => `<div class="check"><span class="mark" style="color:var(--fault)">⚡</span><span>${esc(f.desc)}</span></div>`).join('');
+    const m = (s.measures||[]).map(measureHtml).join('');
+    const checks = (s.checks||[]).map(c => `<div class="check"><span class="mark ${c.passed===null?'muted':c.passed?'s-passed':'s-failed'}">${c.passed===null?'–':c.passed?'✓':'✗'}</span>
+      <div class="grow"><div>${esc(c.label)}</div><div class="muted small">${esc(c.detail)}</div>
+      ${c.output?`<details><summary>出力</summary><pre>${esc(c.output)}</pre></details>`:''}</div></div>`).join('');
+    return `<div class="step"><div class="hd"><span class="grow">${esc(s.name)}</span><span class="badge s-${s.status}">${STATUS[s.status]||s.status}</span></div>${faults}${m}${checks}</div>`;
+  }).join('');
+}
+function measureHtml(m){
+  return `<div class="check" style="display:block"><div class="row"><span class="mark ${m.passed?'s-passed':'s-failed'}">${m.passed?'✓':'✗'}</span>
+    <span class="grow">切替時間 ${esc(m.target)} (${m.interval_ms}ms間隔)</span></div>
+    <div class="kv"><span>最大断 <b>${m.max_outage_ms} ms</b></span><span>断回数 <b>${m.outages.length}</b></span>
+    <span>ロス <b>${m.lost}/${m.sent}</b></span><span class="muted">${esc(m.reason)}</span></div>
+    ${m.method && m.method !== '時刻差' ? `<div class="muted small">算出方法: ${esc(m.method)}</div>` : ''}${chartSvg(m)}</div>`;
+}
+function chartSvg(m){
+  const tl = m.timeline; if (!tl || tl.length < 2) return '';
+  const W = 560, H = 130, P = 26, t0 = tl[0][0], t1 = tl[tl.length-1][0], span = Math.max(t1 - t0, 0.001);
+  const rtts = tl.map(x=>x[2]).filter(x=>x!=null), rmax = Math.max(1, ...rtts) * 1.15;
+  const X = t => P + (t - t0) / span * (W - P - 6), Y = r => H - 18 - r / rmax * (H - 30);
+  let bars = '';
+  m.outages.forEach(o => { bars += `<rect x="${X(o.start)}" y="4" width="${Math.max(2, X(o.end)-X(o.start))}" height="${H-22}" fill="var(--ng)" opacity=".18"/>`; });
+  let path = '', pen = false;
+  tl.forEach(([t, ok, r]) => { if (ok && r != null){ path += (pen ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(r).toFixed(1); pen = true; } else pen = false; });
+  const losses = tl.filter(x=>!x[1]).map(([t]) => `<line x1="${X(t)}" x2="${X(t)}" y1="${H-16}" y2="${H-10}" stroke="var(--ng)"/>`).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}
+    <line x1="${P}" x2="${W-6}" y1="${H-18}" y2="${H-18}" stroke="var(--line)"/>
+    <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="1.4"/>${losses}
+    <text x="2" y="12" font-size="10" fill="var(--muted)">${rmax.toFixed(0)}ms</text>
+    <text x="${P}" y="${H-2}" font-size="10" fill="var(--muted)">0s</text>
+    <text x="${W-6}" y="${H-2}" font-size="10" fill="var(--muted)" text-anchor="end">${span.toFixed(1)}s</text></svg>`;
+}
+async function cancelRun(){ if (confirm('試験を中断し、注入した障害を元に戻しますか？')) await api(`/api/runs/${runId}/cancel`, {method:'POST'}); }
+function exportCsv(){ location.href = `/api/runs/${runId}/export.csv`; }
+function exportJson(){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(runData, null, 1)], {type:'application/json'}));
+  a.download = runId + '.json'; a.click();
+}
+
+// ------------------------------------------------ 履歴
+async function loadHistory(){
+  const h = await api('/api/history');
+  $('#hist').innerHTML = h.map(r => `<tr class="click" onclick="openRun('${esc(r.id)}')">
+    <td>${fmtTime(r.started)}</td><td>${esc(r.name)}</td>
+    <td>${r.dry_run?'ドライラン':r.simulate?'シミュレーション':'<b style="color:var(--ng)">実機</b>'}</td>
+    <td>${r.finished?Math.round(r.finished-r.started)+'秒':'-'}</td>
+    <td><span class="badge s-${r.status}">${STATUS[r.status]||r.status}</span></td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">履歴はまだありません</td></tr>';
+}
+
+// ------------------------------------------------ 機器
+const CONN_LABEL = {ssh:'SSH', telnet:'Telnet', console:'コンソール', macro:'ログインマクロ'};
+const DEVICE_TYPES = [['cisco_ios','Cisco IOS'],['cisco_xe','Cisco IOS-XE'],['cisco_nxos','Cisco NX-OS'],['cisco_xr','Cisco IOS-XR'],['arista_eos','Arista EOS'],['juniper_junos','Juniper Junos'],['paloalto_panos','Palo Alto (PAN-OS)'],['fortinet','FortiGate (FortiOS)'],['linux','Linux']];
+function deviceCard(v, isNew, names){
+  v = {name:'', device_type:'cisco_ios', host:'', port:'', connection:'ssh', com_port:'', baud:9600, login_macro:'', prompt:'', keyfile:'', username:'', ...v};
+  const badge = isNew ? '' : v.has_password ? '<span class="tag s-passed">パスワード登録済み</span>' : v.env_fallback ? '<span class="tag muted">inventory の設定を使用</span>' : '<span class="tag s-failed">パスワード未登録</span>';
+  return `<div class="devcard" data-name="${esc(v.name)}" data-new="${isNew?1:''}">
+    <div class="row">${isNew ? '<b>新しい機器</b>' : `<b style="font-size:15px">${esc(v.name)}</b><span class="muted small">${v.hostname?esc(v.hostname)+' ・ ':''}${esc(v.device_type)}${v.host?' ・ '+esc(v.host):''}</span>`}<span class="grow"></span>${badge}</div>
+    <div class="grid">
+      <label>機器名</label><div><input type="text" class="d-name" value="${esc(v.name)}" placeholder="例: core1 (英数字・-・_)"></div>
+      <label>ホスト名</label><div><input type="text" class="d-hostname" value="${esc(v.hostname||'')}" placeholder="空なら機器名 (${esc(v.name||'core1')}) — ログ名 {ホスト名} に使います"></div>
+      <label>種別</label><div><select class="d-type">${DEVICE_TYPES.map(([k,l]) => `<option value="${k}" ${k===v.device_type?'selected':''}>${l}</option>`).join('')}</select></div>
+      <label>接続方法</label>
+      <div class="row"><select class="d-conn">${Object.entries(CONN_LABEL).map(([k,l]) => `<option value="${k}" ${k===v.connection?'selected':''}>${l}</option>`).join('')}</select>
+        <span class="d-con small">COM<input type="number" class="d-com" min="1" value="${esc(v.com_port ?? '')}">
+          <select class="d-baud">${BAUDS.map(b => `<option ${b===+(v.baud||9600)?'selected':''}>${b}</option>`).join('')}</select> bps</span></div>
+      <label class="d-net">IP アドレス</label>
+      <div class="row d-net"><input type="text" class="d-host" value="${esc(v.host)}" placeholder="192.0.2.11" style="max-width:220px"><span class="small">ポート</span><input type="number" class="d-port" value="${esc(v.port ?? '')}" placeholder="既定" style="width:80px"></div>
+      <label class="d-mac">ログインマクロ</label>
+      <div class="row d-mac"><input type="text" class="d-macro" spellcheck="false" placeholder="C:\\macros\\${esc(v.name||'機器')}_login.ttl" value="${esc(v.login_macro||'')}" style="flex:1">
+        <button class="b" type="button" onclick="pickMacro(this)">参照…</button></div>
+      <label>ユーザー名</label>
+      <div><input type="text" class="d-user" value="${esc(v.username)}" autocomplete="off"></div>
+      <label>パスワード</label>
+      <div class="row"><input type="password" class="d-pass" autocomplete="new-password" placeholder="${v.has_password ? '登録済み (変更するときだけ入力)' : '未登録'}">
+        ${v.has_password ? '<label class="opt"><input type="checkbox" class="d-clr"> 削除</label>' : ''}</div>
+      <label>enable パスワード</label>
+      <div class="row"><input type="password" class="d-sec" autocomplete="new-password" placeholder="${v.has_secret ? '登録済み (変更するときだけ入力)' : '不要なら空欄'}">
+        ${v.has_secret ? '<label class="opt"><input type="checkbox" class="d-clrs"> 削除</label>' : ''}</div>
+    </div>
+    <details style="margin-top:8px" ${(v.start_commands||v.end_commands)?'open':''}><summary>既定のコマンド (作業タブで機器を選ぶと自動で入ります)</summary>
+      <div class="dv-cmds" style="display:grid">
+        <div><div class="small">開始時</div><textarea class="d-sc" spellcheck="false" placeholder="空なら共通のコマンド">${esc(v.start_commands||'')}</textarea></div>
+        <div><div class="small">終了時</div><textarea class="d-ec" spellcheck="false" placeholder="空なら共通のコマンド">${esc(v.end_commands||'')}</textarea></div>
+      </div>
+    </details>
+    <details style="margin-top:8px"><summary>詳細 (プロンプト・公開鍵)</summary>
+      <div class="grid">
+        <label>プロンプト</label><div><input type="text" class="d-prompt" spellcheck="false" value="${esc(v.prompt||'')}" placeholder="空なら自動 (例: ${esc(v.name||'core1')}[^\\r\\n]*[#>] ?$)"></div>
+        <label>公開鍵ファイル</label><div><input type="text" class="d-key" spellcheck="false" value="${esc(v.keyfile||'')}" placeholder="SSH を公開鍵で認証する場合のみ"></div>
+      </div>
+    </details>
+    <div class="row" style="margin-top:10px">
+      <button class="b primary" onclick="saveDevice(this)">${isNew ? '追加' : '保存'}</button>
+      ${isNew ? '<button class="b" onclick="toggleAdd(false)">キャンセル</button>' : `<button class="b" onclick="testDev('${esc(v.name)}')">接続テスト</button><button class="b" onclick="deleteDevice('${esc(v.name)}')">削除</button>`}
+      <span class="grow"></span>
+      <select class="d-copy"><option value="">ログイン情報を他の機器からコピー…</option>${names.filter(n => n !== v.name).map(n => `<option>${esc(n)}</option>`).join('')}</select>
+    </div>
+    <div class="d-msg"></div>
+  </div>`;
+}
+function wireCard(c){
+  const upd = () => { const k = c.querySelector('.d-conn').value;
+    c.querySelector('.d-con').style.display = k === 'console' ? '' : 'none';
+    c.querySelectorAll('.d-net').forEach(e => e.style.display = (k === 'ssh' || k === 'telnet' || k === 'macro') ? '' : 'none');
+    c.querySelectorAll('.d-mac').forEach(e => e.style.display = k === 'macro' ? '' : 'none'); };
+  c.querySelector('.d-conn').onchange = upd; upd();
+  c.querySelector('.d-copy').onchange = async e => {
+    const src = e.target.value; if (!src) return;
+    if (c.dataset.new) { alert('先に機器を追加してからコピーしてください'); e.target.value=''; return; }
+    if (confirm(`${src} のユーザー名・パスワードを ${c.dataset.name} にコピーしますか？`)) {
+      await api(`/api/devices/${encodeURIComponent(c.dataset.name)}/copy-creds`, {method:'POST', body:{from:src}}); loadDevices();
+    } else e.target.value = '';
+  };
+}
+let DEV_NAMES = [];
+async function loadDevices(){
+  const d = await api('/api/devices');
+  DEV_NAMES = d.devices.map(x => x.name);
+  $('#dev-secure').innerHTML = d.secure ? '' : '<div class="small" style="color:var(--warn);margin-top:6px">※ Windows 以外で動いているため、パスワードは暗号化されずに保存されます (テスト用)</div>';
+  $('#devs').innerHTML = d.devices.map(v => deviceCard(v, false, DEV_NAMES)).join('') || '<div class="muted">機器がありません。「＋ 機器を追加」から登録してください。</div>';
+  document.querySelectorAll('#devs .devcard').forEach(wireCard);
+}
+function toggleAdd(show){
+  const box = $('#dev-add');
+  show = show ?? box.style.display === 'none';
+  box.style.display = show ? '' : 'none';
+  if (show){ box.innerHTML = deviceCard({}, true, DEV_NAMES); wireCard(box.querySelector('.devcard')); box.querySelector('.d-name').focus(); }
+}
+async function saveDevice(btn){
+  const c = btn.closest('.devcard'), q = s => c.querySelector(s);
+  const body = {device_type:q('.d-type').value, hostname:q('.d-hostname').value.trim(), host:q('.d-host').value.trim(), port:q('.d-port').value,
+    connection:q('.d-conn').value, login_macro:q('.d-macro').value.trim(),
+    com_port: q('.d-com').value ? +q('.d-com').value : null, baud:+q('.d-baud').value,
+    prompt:q('.d-prompt').value.trim(), keyfile:q('.d-key').value.trim(),
+    start_commands:q('.d-sc').value, end_commands:q('.d-ec').value,
+    username:q('.d-user').value.trim(), password:q('.d-pass').value, secret:q('.d-sec').value,
+    clear_password: !!(q('.d-clr') && q('.d-clr').checked), clear_secret: !!(q('.d-clrs') && q('.d-clrs').checked)};
+  const name = q('.d-name').value.trim();
+  let d;
+  if (c.dataset.new) d = await api('/api/devices', {method:'POST', body:{...body, name}});
+  else d = await api('/api/devices/' + encodeURIComponent(c.dataset.name), {method:'PUT', body:{...body, new_name:name}});
+  if (!d.ok) return showMsg(q('.d-msg'), d);
+  if (c.dataset.new) toggleAdd(false);
+  await loadDevices();
+  const saved = d.name || name;
+  const nc = document.querySelector(`#devs .devcard[data-name="${CSS.escape(saved)}"] .d-msg`);
+  if (nc) { showMsg(nc, {ok:true}, '保存しました'); nc.scrollIntoView({block:'nearest'}); }
+}
+async function deleteDevice(n){
+  if (!confirm(`${n} を削除しますか？ (登録したユーザー名・パスワードも削除されます)`)) return;
+  await api('/api/devices/' + encodeURIComponent(n), {method:'DELETE'}); loadDevices();
+}
+async function pickMacro(btn){
+  const inp = btn.parentElement.querySelector('input');
+  btn.disabled = true;
+  try { const d = await api('/api/pick-file', {method:'POST', body:{initial: inp.value.trim(), kind:'ttl'}});
+        if (!d.ok) alert(d.errors.join('\n')); else if (d.path) inp.value = d.path; }
+  finally { btn.disabled = false; }
+}
+async function testDev(n){
+  const out = $('#dev-out'); out.style.display=''; out.textContent = `${n} に接続中… (Tera Term が開きます)`;
+  out.scrollIntoView({block:'nearest'});
+  const dv = (await api('/api/devices')).devices.find(x => x.name === n);
+  const cmd = dv && dv.device_type === 'linux' ? 'uname -a' : 'show version';
+  const d = await api('/api/inventory/test/' + encodeURIComponent(n), {method:'POST', body:{simulate:false, command:cmd}});
+  out.textContent = (d.ok ? `✓ ${n} 接続成功\n` : `✗ ${n} 失敗\n`) + d.output;
+}
+// ------------------------------------------------ 設定タブ
+let NM = null, nmFocus = null;
+async function loadSettings(){
+  const d = await api('/api/settings'); const st = d.settings; NM = d;
+  $('#st-ttpmacro').value = st.teraterm.ttpmacro || ''; $('#st-show').checked = !!st.teraterm.show_window;
+  $('#st-ts').checked = !!st.teraterm.log_timestamp; $('#st-to').value = st.teraterm.timeout_s; $('#st-lto').value = st.teraterm.login_timeout_s;
+  $('#st-e1').value = st.teraterm.enter_before_start; $('#st-e2').value = st.teraterm.enter_after_start; $('#st-e3').value = st.teraterm.enter_after_end;
+  $('#st-exe').value = st.exping.exe || ''; $('#st-iv').value = st.exping.interval_ms; $('#st-eto').value = st.exping.timeout_ms;
+  $('#st-civ').value = st.exping.check_interval_ms; $('#st-bs').value = st.exping.block_size;
+  $('#st-hide').checked = !!st.exping.hide; $('#st-ini').checked = st.exping.manage_ini !== false;
+  $('#st-dev').checked = lsGet('nwf-dev') === '1';
+  $('#st-save').value = st.save_dir || ''; $('#st-save').placeholder = `(空なら) ${d.default_results}`;
+  $('#nm-chips').innerHTML = d.naming_fields.map(f => `<span class="chip" onmousedown="event.preventDefault()" onclick="insertField('${f}')">{${f}}</span>`).join('');
+  $('#nm-fields').innerHTML = d.naming_order.map(k => [k, d.naming_labels[k]]).map(([k, l]) => `<div class="nm-row"><div class="small" style="font-weight:600;margin-bottom:2px">${esc(l)}</div>
+    <div class="row"><input type="text" class="nm-in" data-k="${k}" value="${esc(st.naming[k])}" spellcheck="false" style="flex:1"><button class="b" type="button" onclick="resetName('${k}')">初期値</button></div>
+    <div class="nm-ex" id="nm-ex-${k}"></div></div>`).join('');
+  document.querySelectorAll('.nm-in').forEach(i => { i.onfocus = () => nmFocus = i; i.oninput = previewNames; });
+  previewNames();
+  $('#cfg-yaml').value = (await api('/api/config')).yaml; $('#cfg-msg').innerHTML = '';
+  $('#inv-yaml').value = (await api('/api/inventory')).yaml; $('#inv-msg').innerHTML = '';
+}
+function insertField(f){
+  const i = nmFocus || document.querySelector('.nm-in'); if (!i) return;
+  let a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a;
+  // カーソルが {…} の中にあるときは、その後ろに入れる
+  const open = i.value.lastIndexOf('{', a - 1), close = i.value.lastIndexOf('}', a - 1);
+  if (open > close) { const end = i.value.indexOf('}', a); if (end >= 0) a = b = end + 1; }
+  i.value = i.value.slice(0, a) + `{${f}}` + i.value.slice(b); i.focus();
+  i.selectionStart = i.selectionEnd = a + f.length + 2; previewNames();
+}
+function resetName(k){ document.querySelector(`.nm-in[data-k="${k}"]`).value = NM.naming_defaults[k]; previewNames(); }
+const namingValues = () => Object.fromEntries([...document.querySelectorAll('.nm-in')].map(i => [i.dataset.k, i.value]));
+let pvTimer = null;
+function previewNames(){
+  clearTimeout(pvTimer);
+  pvTimer = setTimeout(async () => {
+    const d = await api('/api/naming/preview', {method:'POST', body:{naming: namingValues()}});
+    Object.entries(d.examples).forEach(([k, ex]) => { const e = $('#nm-ex-' + k); if (!e) return;
+      const err = (d.errors[k] || []).join(' ');
+      e.style.color = err ? 'var(--ng)' : ''; e.textContent = err || `例: ${ex}`; });
+  }, 200);
+}
+async function pickExe(sel){
+  const d = await api('/api/pick-file', {method:'POST', body:{initial:$(sel).value.trim(), kind:'exe'}});
+  if (!d.ok) alert(d.errors.join('\n')); else if (d.path) $(sel).value = d.path;
+}
+async function pickSettingFolder(){
+  const d = await api('/api/pick-folder', {method:'POST', body:{initial:$('#st-save').value.trim()}});
+  if (!d.ok) alert(d.errors.join('\n')); else if (d.path) $('#st-save').value = d.path;
+}
+async function saveSettings(){
+  const body = {save_dir:$('#st-save').value.trim(),
+    teraterm:{ttpmacro:$('#st-ttpmacro').value.trim(), show_window:$('#st-show').checked, log_timestamp:$('#st-ts').checked,
+              timeout_s:+$('#st-to').value, login_timeout_s:+$('#st-lto').value,
+              enter_before_start:+$('#st-e1').value, enter_after_start:+$('#st-e2').value, enter_after_end:+$('#st-e3').value},
+    exping:{exe:$('#st-exe').value.trim(), interval_ms:+$('#st-iv').value, timeout_ms:+$('#st-eto').value,
+            check_interval_ms:+$('#st-civ').value, block_size:+$('#st-bs').value, hide:$('#st-hide').checked, manage_ini:$('#st-ini').checked},
+    naming: namingValues()};
+  const d = await api('/api/settings', {method:'PUT', body});
+  showMsg($('#st-msg'), d, '設定を保存しました');
+  if (d.ok){ SAVE_DEFAULT = null; initSaveBoxes(); $('#cfg-yaml').value = (await api('/api/config')).yaml; }
+}
+
+async function saveCfg(){ showMsg($('#cfg-msg'), await api('/api/config', {method:'PUT', body:{yaml:$('#cfg-yaml').value}}), '保存しました'); }
+async function testExping(){
+  const out = $('#exp-out'); out.style.display=''; out.textContent = 'ExPing 実行中…';
+  const d = await api('/api/exping/test', {method:'POST', body:{target:$('#exp-target').value.trim()}});
+  out.textContent = (d.ok ? '✓ ' : '✗ ') + d.output;
+}
+async function testExpingSave(){
+  const out = $('#exp-out'); out.style.display=''; out.textContent = 'ExPing を連続実行中… (約8秒後に 中断→Ping結果の保存→終了 を自動操作します)';
+  const d = await api('/api/exping/test-save', {method:'POST', body:{target:$('#exp-target').value.trim()}});
+  out.textContent = (d.ok ? '✓ ' : '✗ ') + d.output;
+}
+async function saveInv(){ showMsg($('#inv-msg'), await api('/api/inventory', {method:'PUT', body:{yaml:$('#inv-yaml').value}}), '保存しました'); loadDevices(); }
+
+// ------------------------------------------------ 保存リスト (宛先 / コマンド)
+const PRESET_UI = {
+  targets: {kind:'targets', sel:'#tg-preset', text:'#tg-text', msg:'#tg-msg', label:'宛先リスト'},
+  commands: {kind:'commands', sel:'#cm-preset', text:'#tt-cmds', msg:'#tt-msg', label:'コマンド'},
+  'ws-targets': {kind:'targets', sel:'#ws-tg-preset', text:'#ws-targets', msg:'#ws-msg', label:'宛先リスト'},
+  'ws-start': {kind:'commands', sel:'#ws-st-preset', text:'#ws-start', msg:'#ws-msg', label:'コマンド'},
+  'ws-end': {kind:'commands', sel:'#ws-en-preset', text:'#ws-end', msg:'#ws-msg', label:'コマンド'}};
+async function loadPresetList(key, select){
+  const u = PRESET_UI[key], names = await api('/api/presets/' + u.kind);
+  $(u.sel).innerHTML = `<option value="">保存した${u.label}…</option>` + names.map(n => `<option ${n===select?'selected':''}>${esc(n)}</option>`).join('');
+}
+async function loadPreset(key){
+  const u = PRESET_UI[key], n = $(u.sel).value; if (!n) return;
+  $(u.text).value = (await api(`/api/presets/${u.kind}/${encodeURIComponent(n)}`)).text;
+}
+async function savePreset(key){
+  const u = PRESET_UI[key], n = prompt(`${u.label}の名前`, $(u.sel).value || ''); if (!n) return;
+  const d = await api(`/api/presets/${u.kind}/${encodeURIComponent(n.trim())}`, {method:'PUT', body:{text:$(u.text).value}});
+  showMsg($(u.msg), d, `「${n}」を保存しました`);
+  Object.keys(PRESET_UI).filter(k => PRESET_UI[k].kind === u.kind).forEach(k => loadPresetList(k, k === key ? n.trim() : undefined));
+}
+async function delPreset(key){
+  const u = PRESET_UI[key], n = $(u.sel).value; if (!n || !confirm(`「${n}」を削除しますか？`)) return;
+  await api(`/api/presets/${u.kind}/${encodeURIComponent(n)}`, {method:'DELETE'}); loadPresetList(key);
+}
+
+// ------------------------------------------------ 機器と接続方法の選択 (SSH / Telnet / コンソール)
+const BAUDS = [9600, 19200, 38400, 57600, 115200];
+let CMD_PRESETS = [];
+async function renderDevPicker(sel, mode, preset){
+  // mode: 'work' = 開始/終了コマンドを機器ごとに, 'tt' = コマンドを機器ごとに
+  // preset: テンプレートから復元するときの機器ごとの状態 {機器名: {...}}
+  const box = $(sel), prev = preset || {};
+  if (!preset) box.querySelectorAll('.devrow').forEach(r => prev[r.dataset.name] = pickRow(r));
+  const d = await api('/api/inventory');
+  if (mode) CMD_PRESETS = await api('/api/presets/commands');
+  const presetSel = cls => `<select class="${cls}"><option value="">保存したコマンドを読込…</option>${CMD_PRESETS.map(n => `<option>${esc(n)}</option>`).join('')}</select>`;
+  box.innerHTML = Object.entries(d.devices).map(([n, v]) => {
+    const p = prev[n] || {}, conn = p.connection || v.connection || 'ssh';
+    const com = p.com_port ?? v.com_port ?? '', baud = +(p.baud || v.baud || 9600);
+    const sc = p.start_commands ?? (v.start_commands || ''), ec = p.end_commands ?? (v.end_commands || '');
+    const tc = p.commands ?? (v.start_commands || '');
+    const cmdArea = mode === 'work' ? `
+      <div class="dv-cmds" style="display:${p.open ? '' : 'none'}">
+        <div><div class="small" style="font-weight:600">開始時 (${esc(n)})</div>${presetSel('dv-ps')}
+          <textarea class="dv-sc" spellcheck="false" placeholder="空なら共通の「開始時のコマンド」">${esc(sc)}</textarea></div>
+        <div><div class="small" style="font-weight:600">終了時 (${esc(n)})</div>${presetSel('dv-pe')}
+          <textarea class="dv-ec" spellcheck="false" placeholder="空なら共通の「終了時のコマンド」">${esc(ec)}</textarea></div>
+        <div class="row" style="grid-column:1/-1"><button class="b" type="button" onclick="saveDevCmds(this)">この機器の既定コマンドとして保存</button><span class="dv-cmsg small"></span></div>
+      </div>` : mode === 'tt' ? `
+      <div class="dv-cmds" style="display:${p.open ? '' : 'none'};grid-template-columns:1fr">
+        <div><div class="small" style="font-weight:600">${esc(n)} のコマンド</div>${presetSel('dv-pt')}
+          <textarea class="dv-tc" spellcheck="false" placeholder="空なら共通のコマンド">${esc(tc)}</textarea></div>
+      </div>` : '';
+    return `<div class="devrow ${p.on?'on':''}" data-name="${esc(n)}">
+      <label class="opt nm"><input type="checkbox" class="dv-on" ${p.on?'checked':''}> <b>${esc(n)}</b> <span class="muted small">${esc(v.device_type)}</span></label>
+      <select class="dv-conn">${[['ssh','SSH'],['telnet','Telnet'],['console','コンソール'],['macro','ログインマクロ']].filter(([k]) => k !== 'macro' || v.login_macro).map(([k,l]) => `<option value="${k}" ${k===conn?'selected':''}>${l}</option>`).join('')}</select>
+      <span class="dv-net small muted">${esc(v.host||'')}</span>
+      <span class="dv-mac small muted">${esc((v.login_macro||'').split(/[\\/]/).pop())}</span>
+      <span class="dv-con small">COM<input type="number" class="dv-com" min="1" value="${esc(com)}">
+        <select class="dv-baud">${BAUDS.map(b => `<option ${b===baud?'selected':''}>${b}</option>`).join('')}</select> bps</span>
+      ${mode ? `<span class="grow"></span><button class="b dv-tog" type="button">コマンド</button>` : ''}
+      ${cmdArea}
+    </div>`;
+  }).join('') || '<div class="muted small">機器がありません (「機器」タブで追加)</div>';
+  box.querySelectorAll('.devrow').forEach(r => {
+    const tog = r.querySelector('.dv-tog'), area = r.querySelector('.dv-cmds');
+    const label = () => { if (!tog) return;
+      const own = [...r.querySelectorAll('.dv-cmds textarea')].some(t => t.value.trim());
+      tog.textContent = own ? 'コマンド: 個別 ▾' : 'コマンド: 共通 ▾'; tog.classList.toggle('primary', own); };
+    const upd = () => { const c = r.querySelector('.dv-conn').value;
+      r.querySelector('.dv-con').style.display = c === 'console' ? '' : 'none';
+      r.querySelector('.dv-net').style.display = (c === 'console' || c === 'macro') ? 'none' : '';
+      r.querySelector('.dv-mac').style.display = c === 'macro' ? '' : 'none';
+      r.classList.toggle('on', r.querySelector('.dv-on').checked); label(); };
+    r.querySelectorAll('.dv-on,.dv-conn,.dv-com,.dv-baud').forEach(e => e.onchange = upd);
+    r.querySelectorAll('.dv-cmds textarea').forEach(t => t.oninput = label);
+    r.querySelectorAll('.dv-ps,.dv-pe,.dv-pt').forEach(sl => sl.onchange = async () => {
+      if (!sl.value) return;
+      const t = sl.parentElement.querySelector('textarea');
+      t.value = (await api('/api/presets/commands/' + encodeURIComponent(sl.value))).text; sl.value = ''; label();
+    });
+    if (tog) tog.onclick = () => { area.style.display = area.style.display === 'none' ? '' : 'none'; if (area.style.display === '') r.querySelector('.dv-on').checked = true; upd(); };
+    upd();
+  });
+}
+async function saveDevCmds(btn){
+  const r = btn.closest('.devrow');
+  const d = await api('/api/devices/' + encodeURIComponent(r.dataset.name), {method:'PUT',
+    body:{start_commands: r.querySelector('.dv-sc').value, end_commands: r.querySelector('.dv-ec').value}});
+  const m = r.querySelector('.dv-cmsg');
+  m.textContent = d.ok ? ' ✓ 保存しました (次回から自動で入ります)' : ' ✗ ' + (d.errors || []).join(' ');
+  m.style.color = d.ok ? 'var(--ok)' : 'var(--ng)';
+}
+function pickRow(r){
+  const v = c => { const e = r.querySelector(c); return e ? e.value : undefined; };
+  const area = r.querySelector('.dv-cmds');
+  return {name: r.dataset.name, on: r.querySelector('.dv-on').checked, connection: r.querySelector('.dv-conn').value,
+          com_port: r.querySelector('.dv-com').value ? +r.querySelector('.dv-com').value : null, baud: +r.querySelector('.dv-baud').value,
+          start_commands: v('.dv-sc'), end_commands: v('.dv-ec'), commands: v('.dv-tc'),
+          open: !!(area && area.style.display !== 'none')};
+}
+const pickedDevices = sel => [...document.querySelectorAll(sel + ' .devrow')].map(pickRow).filter(x => x.on);
+
+const joinPath = (dir, f) => { const sep = dir.includes('\\') ? '\\' : '/'; return dir.replace(/[\\/]+$/, '') + sep + f.split('/').join(sep); };
+const fileLink = (dir, f) => `<a href="/api/file?path=${encodeURIComponent(joinPath(dir, f))}" title="${esc(joinPath(dir, f))}">${esc(f.split('/').pop())}</a>`;
+const folderBtn = dir => `<button class="b" data-folder="${esc(dir)}" onclick="openFolder(this.dataset.folder)">フォルダを開く</button>`;
+async function openFolder(path){ const d = await api('/api/open-folder', {method:'POST', body:{path}}); if (!d.ok) alert((d.errors||[]).join('\n')); }
+
+// ------------------------------------------------ 保存先
+let SAVE_DEFAULT = null;
+const lsGet = k => { try { return localStorage.getItem(k); } catch(e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} };
+async function initSaveBoxes(){
+  if (!SAVE_DEFAULT) SAVE_DEFAULT = await api('/api/save-default');
+  document.querySelectorAll('.savebox').forEach(b => {
+    const k = b.dataset.key, dir = b.querySelector('.sv-dir'), sub = b.querySelector('.sv-sub');
+    dir.placeholder = `(既定) ${SAVE_DEFAULT.default_display}`;
+    if (!b.dataset.init){
+      dir.value = lsGet('nwf-save-' + k) || '';
+      const sv = lsGet('nwf-sub2-' + k); sub.checked = sv === '1';
+      dir.onchange = () => lsSet('nwf-save-' + k, dir.value.trim());
+      sub.onchange = () => lsSet('nwf-sub2-' + k, sub.checked ? '1' : '0');
+      b.dataset.init = '1';
+    }
+  });
+}
+function getSave(key){
+  const b = document.querySelector(`.savebox[data-key="${key}"]`);
+  return {save_dir: b.querySelector('.sv-dir').value.trim(), subfolder: b.querySelector('.sv-sub').checked};
+}
+async function pickFolder(btn){
+  const b = btn.closest('.savebox'), dir = b.querySelector('.sv-dir');
+  btn.disabled = true; btn.textContent = '選択中…';
+  try {
+    const d = await api('/api/pick-folder', {method:'POST', body:{initial: dir.value.trim() || (SAVE_DEFAULT && SAVE_DEFAULT.default_display)}});
+    if (!d.ok) alert(d.errors.join('\n'));
+    else if (d.path){ dir.value = d.path; dir.onchange(); dir.dispatchEvent(new Event('change', {bubbles:true})); }
+  } finally { btn.disabled = false; btn.textContent = '参照…'; }
+}
+
+// ------------------------------------------------ ExPing 手動実行
+let expTimer = null;
+async function startExping(sim){
+  const mode = document.querySelector('input[name=tg-mode]:checked').value;
+  const body = {targets:$('#tg-text').value, name:$('#tg-name').value.trim(), item_no:$('#tg-no').value.trim(), mode, simulate:sim,
+    count:+$('#tg-count').value, minutes:+$('#tg-min').value, interval_ms:+$('#tg-iv').value, timeout_ms:+$('#tg-to').value, ...getSave('exping')};
+  const d = await api('/api/exping/sessions', {method:'POST', body});
+  if (!d.ok) return showMsg($('#tg-msg'), d);
+  $('#tg-msg').innerHTML = ''; pollExping();
+}
+const stClass = s => /実行中/.test(s) ? 'st-run' : /保存済み|完了/.test(s) ? 'st-ok' : /エラー|未保存/.test(s) ? 'st-ng' : 'st-wait';
+async function pollExping(){
+  clearTimeout(expTimer);
+  const list = await api('/api/exping/sessions');
+  $('#exp-sessions').innerHTML = list.map(s => {
+    const running = !s.finished;
+    const cond = s.mode === 'count' ? `${s.count}回` : s.mode === 'time' ? `${s.minutes}分 (約${s.count}回)` : '止めるまで連続';
+    const el = Math.round((running ? Date.now()/1000 : s.finished) - s.started);
+    return `<div class="sess"><div class="row"><b class="grow">${esc(s.name)}${s.simulate?'<span class="mode">シミュレーション</span>':''}</b>
+      ${running ? `<span class="st st-run">実行中 ${el}秒${s.expected_s?` / 目安 ${s.expected_s}秒`:''}</span>` + (s.mode === 'manual'
+        ? `<button class="b primary" onclick="stopExping('${s.id}', true)">停止して保存</button>`
+        : `<button class="b danger" onclick="stopExping('${s.id}', false)">強制停止</button>`) : `<span class="st st-ok">終了 (${el}秒)</span>`}
+      ${folderBtn(s.folder)}</div>
+      <div class="muted small">${fmtTime(s.started)} ・ ${cond} ・ 間隔 ${s.interval_ms}ms ・ タイムアウト ${s.timeout_ms}ms</div>
+      <div class="path">${esc(s.folder)}</div>
+      <div class="tablewrap"><table style="margin-top:6px"><thead><tr><th>項番</th><th>宛先</th><th>備考</th><th>状態</th><th class="num">送信</th><th class="num">ロス</th><th class="num">断回数</th><th class="num">最大断</th><th>結果ファイル</th></tr></thead><tbody>
+      ${s.items.map(i => { const r = i.result || i.live || {}; return `<tr><td>${esc(i.no||'')}</td><td><b>${esc(i.target)}</b></td><td>${esc(i.comment)}</td>
+        <td><span class="st ${stClass(i.state)}">${esc(i.state)}</span>${i.live && i.live.now_ng && i.state==='実行中' ? ' <span class="ngnow">NG中</span>' : ''}${i.error?`<div class="small" style="color:var(--ng)">${esc(i.error)}</div>`:''}${i.note?`<div class="small muted" style="white-space:normal;max-width:320px">${esc(i.note)}</div>`:''}</td>
+        <td class="num">${r.sent ?? ''}</td><td class="num" ${r.lost?'style="color:var(--ng);font-weight:600"':''}>${r.sent!=null?`${r.lost}${r.loss_pct!=null?` (${r.loss_pct}%)`:''}`:''}</td>
+        <td class="num">${r.outages ?? ''}</td><td class="num">${r.max_outage_ms!=null?r.max_outage_ms+' ms':''}${r.unrecovered?' <span class="ngnow">終了時NG</span>':''}</td>
+        <td>${i.file ? fileLink(s.folder, i.file) : ''}</td></tr>`; }).join('')}
+      </tbody></table></div></div>`;
+  }).join('') || 'まだ実行していません';
+  if (list.some(s => !s.finished) && $('#v-exping').classList.contains('on')) expTimer = setTimeout(pollExping, 1500);
+}
+async function stopExping(id, save){
+  if (!save && !confirm('実行中の ExPing を強制停止します。回数・時間指定の ExPing は仕様上、停止すると結果が保存されません。よろしいですか？')) return;
+  await api(`/api/exping/sessions/${id}/stop`, {method:'POST'}); pollExping();
+}
+
+// ------------------------------------------------ Tera Term 手動実行
+let ttTimer = null;
+async function startTT(sim){
+  const devices = pickedDevices('#tt-devs');
+  const mode = document.querySelector('input[name=tt-mode]:checked').value;
+  if (mode === 'config' && !sim && !confirm(`${devices.map(d=>d.name).join(', ')} に設定を投入します。よろしいですか？\n\n` + $('#tt-cmds').value)) return;
+  const d = await api('/api/teraterm/jobs', {method:'POST', body:{devices, commands:$('#tt-cmds').value, mode,
+    keep_open:$('#tt-keep').checked, timestamp:$('#tt-ts').checked, label:$('#tt-label').value.trim(), item_no:$('#tt-no').value.trim(), simulate:sim, ...getSave('teraterm')}});
+  if (!d.ok) return showMsg($('#tt-msg'), d);
+  $('#tt-msg').innerHTML = ''; pollTT();
+}
+async function pollTT(){
+  clearTimeout(ttTimer);
+  const list = await api('/api/teraterm/jobs');
+  $('#tt-jobs').innerHTML = list.map(j => `<div class="sess"><div class="row"><b class="grow">${fmtTime(j.started)} ・ ${j.mode==='config'?'設定投入':'通常実行'} ・ ${j.commands.length}コマンド${j.simulate?'<span class="mode">シミュレーション</span>':''}${j.keep_open?'<span class="mode">接続維持</span>':''}</b>
+      ${folderBtn(j.folder)}</div><div class="path">${esc(j.folder)}</div>
+      ${j.items.map(i => `<div class="check" style="display:block"><div class="row"><b>${esc(i.device)}</b><span class="muted small">${esc(i.via||'')}</span><span class="st ${stClass(i.state)} grow">${esc(i.state)}</span>${i.log ? fileLink(j.folder, i.log) : ''}</div>
+        ${i.error ? `<div class="small" style="color:var(--ng)">${esc(i.error)}</div>` : ''}
+        ${i.outputs.map(o => `<details><summary>${esc(o.command)}</summary><pre>${esc(o.output || '(出力なし)')}</pre></details>`).join('')}</div>`).join('')}
+    </div>`).join('') || 'まだ実行していません';
+  if (list.some(j => !j.finished) && $('#v-teraterm').classList.contains('on')) ttTimer = setTimeout(pollTT, 1000);
+}
+
+// ------------------------------------------------ 作業 (開始〜終了)
+let workId = null, workTimer = null, workView = 'form';
+const targetCount = t => t.split('\n').filter(l => l.trim() && !/^[#;'　]/.test(l)).length;
+async function loadWorkTab(){
+  ['ws-no','ws-name'].forEach(id => $('#' + id).oninput = () => { workPreview(); updateSummary(); });
+  $('#ws-targets').oninput = updateSummary;
+  workPreview();
+  ['ws-targets','ws-start','ws-end'].forEach(k => loadPresetList(k));
+  loadTemplateList();
+  await renderDevPicker('#ws-devs', 'work');
+  $('#ws-devs').addEventListener('change', updateSummary);
+  document.querySelector('.savebox[data-key="work"]').addEventListener('input', updateSummary);
+  document.querySelector('.savebox[data-key="work"]').addEventListener('change', updateSummary);
+  updateSummary();
+  const list = await api('/api/work');
+  $('#ws-list').innerHTML = '<option value="">選択して結果を表示…</option>' + list.map(w => `<option value="${w.id}">${fmtTime(w.started)} ${w.item_no?esc(w.item_no)+' ':''}${esc(w.name)} (${esc(w.state)})</option>`).join('');
+  const active = list.find(w => ['準備','開始処理中','作業中','終了処理中'].includes(w.state));
+  if (active) openWork(active.id);
+  else if (workView === 'run' && workId) pollWork();
+}
+function updateSummary(){
+  const tg = targetCount($('#ws-targets').value), devs = pickedDevices('#ws-devs');
+  const sv = getSave('work');
+  $('#sum-exp').textContent = tg ? `${tg} 宛先` : '使わない'; $('#sum-exp').classList.toggle('ok', tg > 0);
+  $('#sum-tt').textContent = devs.length ? `${devs.length} 台` : '使わない'; $('#sum-tt').classList.toggle('ok', devs.length > 0);
+  const no = $('#ws-no').value.trim(), nm = $('#ws-name').value.trim();
+  $('#sum-basic').textContent = [no && `項番 ${no}`, nm].filter(Boolean).join(' ・ ') || '未入力';
+  $('#ws-summary').innerHTML = `<b>${no ? esc(no) + ' ' : ''}${esc(nm || '(作業名なし)')}</b> ・ ExPing ${tg} 宛先 ・ Tera Term ${devs.length ? devs.map(d => esc(d.name)).join(', ') : 'なし'}`
+    + `<div class="muted" style="font-size:11px">保存先: ${esc(sv.save_dir || (SAVE_DEFAULT && SAVE_DEFAULT.default_display) || '(既定)')}</div>`;
+}
+// ---- 作業テンプレート (入力内容をまるごと保存)
+function collectForm(){
+  return {name:$('#ws-name').value, targets:$('#ws-targets').value, devices:pickedDevices('#ws-devs'),
+    start_commands:$('#ws-start').value, end_commands:$('#ws-end').value,
+    start_mode:$('#ws-st-config').checked?'config':'exec', end_mode:$('#ws-en-config').checked?'config':'exec',
+    interval_ms:+$('#ws-iv').value, timeout_ms:+$('#ws-to').value, timestamp:$('#ws-ts').checked,
+    pre_wait_s:+$('#ws-pre').value, post_wait_s:+$('#ws-post').value, ...getSave('work')};
+}
+async function applyForm(t){
+  $('#ws-name').value = t.name || ''; $('#ws-targets').value = t.targets || '';
+  $('#ws-start').value = t.start_commands || ''; $('#ws-end').value = t.end_commands || '';
+  $('#ws-st-config').checked = t.start_mode === 'config'; $('#ws-en-config').checked = t.end_mode === 'config';
+  if (t.interval_ms) $('#ws-iv').value = t.interval_ms; if (t.timeout_ms) $('#ws-to').value = t.timeout_ms;
+  $('#ws-ts').checked = t.timestamp !== false;
+  if (t.pre_wait_s != null) $('#ws-pre').value = t.pre_wait_s; if (t.post_wait_s != null) $('#ws-post').value = t.post_wait_s;
+  const b = document.querySelector('.savebox[data-key="work"]');
+  b.querySelector('.sv-dir').value = t.save_dir || ''; b.querySelector('.sv-sub').checked = !!t.subfolder;
+  b.querySelector('.sv-dir').onchange && b.querySelector('.sv-dir').onchange(); b.querySelector('.sv-sub').onchange && b.querySelector('.sv-sub').onchange();
+  // 機器の選択・接続方法・個別コマンドを復元
+  const box = $('#ws-devs'); box.querySelectorAll('.devrow').forEach(r => r.remove());
+  const prevMap = Object.fromEntries((t.devices || []).map(d => [d.name, {...d, on:true, open: !!((d.start_commands||'').trim() || (d.end_commands||'').trim())}]));
+  await renderDevPicker('#ws-devs', 'work', prevMap);
+  workPreview(); updateSummary();
+}
+async function loadTemplateList(select){
+  const names = await api('/api/presets/work');
+  $('#ws-tpl').innerHTML = '<option value="">選択すると全項目を読み込み…</option>' + names.map(n => `<option ${n===select?'selected':''}>${esc(n)}</option>`).join('');
+}
+async function loadTemplate(){
+  const n = $('#ws-tpl').value; if (!n) return;
+  const d = await api('/api/presets/work/' + encodeURIComponent(n));
+  try { await applyForm(JSON.parse(d.text)); showMsg($('#ws-msg'), {ok:true}, `テンプレート「${n}」を読み込みました (項番は空のままです)`); }
+  catch(e){ showMsg($('#ws-msg'), {ok:false, errors:['テンプレートを読み込めません: ' + e]}); }
+}
+async function saveTemplate(){
+  const n = prompt('テンプレート名 (宛先・機器・接続方法・コマンド・保存先をまとめて保存します)', $('#ws-tpl').value || $('#ws-name').value.trim()); if (!n) return;
+  const d = await api('/api/presets/work/' + encodeURIComponent(n.trim()), {method:'PUT', body:{text: JSON.stringify(collectForm(), null, 1)}});
+  showMsg($('#ws-msg'), d, `テンプレート「${n}」を保存しました`); loadTemplateList(n.trim());
+}
+async function deleteTemplate(){
+  const n = $('#ws-tpl').value; if (!n || !confirm(`テンプレート「${n}」を削除しますか？`)) return;
+  await api('/api/presets/work/' + encodeURIComponent(n), {method:'DELETE'}); loadTemplateList();
+}
+// ---- 開始
+async function startWork(sim){
+  const f = collectForm(), devices = f.devices;
+  const body = {...f, item_no:$('#ws-no').value.trim(), name:f.name.trim(), simulate:sim};
+  if (!sim){
+    const lines = devices.map(d => `・${d.name}: ${d.connection==='console'?`コンソール COM${d.com_port} ${d.baud}bps`:CONN_LABEL[d.connection]}${(d.start_commands||'').trim()||(d.end_commands||'').trim() ? ' (個別コマンド)' : ''}`).join('\n');
+    if (!confirm(`作業を開始します。${body.item_no ? `\n項番: ${body.item_no}` : ''}\n\nExPing: ${targetCount(f.targets)} 宛先\nTera Term:\n${lines || '(なし)'}\n保存先: ${body.save_dir || '(既定)'}` +
+      ((body.start_mode==='config'||body.end_mode==='config') ? '\n\n※設定投入を含みます' : ''))) return;
+  }
+  const d = await api('/api/work', {method:'POST', body});
+  if (!d.ok) return showMsg($('#ws-msg'), d);
+  $('#ws-msg').innerHTML = ''; openWork(d.id);
+}
+function openWork(id){ workId = id; workView = 'run'; $('#ws-form-view').style.display = 'none'; $('#ws-run-view').style.display = ''; pollWork(); }
+function backToForm(){ workView = 'form'; clearTimeout(workTimer); $('#ws-run-view').style.display = 'none'; $('#ws-form-view').style.display = ''; loadWorkTab(); }
+let wsPvTimer = null;
+function workPreview(){
+  clearTimeout(wsPvTimer);
+  wsPvTimer = setTimeout(async () => {
+    const st = await api('/api/settings');
+    const d = await api('/api/naming/preview', {method:'POST', body:{naming: st.settings.naming,
+      values:{項番: $('#ws-no').value.trim(), 作業名: $('#ws-name').value.trim() || '作業'}}});
+    $('#ws-preview').innerHTML = `保存名の例 ・ Tera Term: <b>${esc(d.examples.teraterm_log)}</b> ・ ExPing: <b>${esc(d.examples.exping_file)}</b>`;
+  }, 250);
+}
+async function endWork(abort){
+  const msg = abort ? '中止します。終了コマンドは実行せず、Tera Term を閉じて ExPing を終了・保存します。よろしいですか？'
+                    : '終了します。\n終了コマンド → Enter → ログ保存・切断 → ExPing 停止・保存 の順に実行します。';
+  if (!confirm(msg)) return;
+  const d = await api(`/api/work/${workId}/end`, {method:'POST', body:{abort}});
+  if (!d.ok) alert(d.errors.join('\n')); pollWork();
+}
+const WSTATE = {'準備':'s-pending','開始処理中':'s-running','作業中':'s-running','終了処理中':'s-running','完了':'s-passed','中止':'s-aborted','エラー':'s-error'};
+const hms = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`; };
+async function pollWork(){
+  clearTimeout(workTimer);
+  if (!workId || workView !== 'run') return;
+  const w = await api('/api/work/' + workId);
+  const active = ['準備','開始処理中','作業中','終了処理中'].includes(w.state);
+  const now = Date.now()/1000, base = w.work_started || w.started;
+  const elapsed = (w.finished || now) - base;
+  const order = ['開始処理中','作業中','終了処理中','完了'];
+  const cur = w.state === '準備' ? 0 : Math.max(0, order.indexOf(['中止','エラー'].includes(w.state) ? '完了' : w.state));
+  const stepper = ['開始 (ExPing・接続・開始コマンド)','作業中','終了 (終了コマンド・保存)','完了'].map((l, i) =>
+    `<div class="${i < cur || w.state==='完了' ? 'done' : i === cur ? 'cur' : ''}">${i < cur || w.state==='完了' ? '✓ ' : ''}${l}</div>`).join('');
+  let h = `<div class="card runhead">
+      <div class="grow"><div style="font-size:18px;font-weight:700">${w.item_no?`[${esc(w.item_no)}] `:''}${esc(w.name)}${w.simulate?'<span class="mode">シミュレーション</span>':''}
+        <span class="badge ${WSTATE[w.state]||''}" style="margin-left:8px;vertical-align:middle">${esc(w.state)}</span></div>
+        <div class="muted small">開始 ${fmtTime(w.started)}${w.finished ? ` ・ 終了 ${fmtTime(w.finished)}` : ''}</div>
+        <div class="row" style="margin-top:4px"><span class="path">保存先: ${esc(w.folder)}</span>${folderBtn(w.folder)}</div></div>
+      <div style="text-align:center"><div class="muted small">${active ? '作業時間' : '所要時間'}</div><div class="timer" id="ws-timer" data-base="${base}" data-fin="${w.finished||''}">${hms(elapsed)}</div></div>
+      <div class="row">
+        ${w.state === '作業中' ? `<button class="endbtn" onclick="endWork(false)">■ 終了</button><button class="b" onclick="endWork(true)">中止</button>` : ''}
+        ${w.state === '開始処理中' ? `<button class="b" onclick="endWork(true)">中止</button>` : ''}
+        ${!active ? `<button class="b primary bigbtn" onclick="backToForm()">← 新しい作業へ</button>` : ''}
+      </div>
+    </div>
+    <div class="stepper">${stepper}</div>`;
+  const e = w.exping;
+  if (e && e.items.length){
+    h += `<div class="sect">ExPing <span class="muted small" style="font-weight:400">${e.interval_ms}ms 間隔</span></div><div class="tiles">` + e.items.map(i => {
+      const r = i.result || i.live || {}, ng = (i.live && i.live.now_ng && i.state==='実行中') || r.unrecovered;
+      const cls = i.state === 'エラー' ? 'err' : ng ? 'ng' : i.state === '実行中' ? (i.live ? 'ok' : 'run') : i.result ? (i.result.lost ? 'ng' : 'ok') : '';
+      return `<div class="tile ${cls}">
+        <div class="t1">${esc(i.target)} ${ng ? '<span class="ngnow">NG中</span>' : ''}</div>
+        <div class="t2">${esc(i.comment || ' ')}</div>
+        <div class="nums"><span>送信 <b>${r.sent ?? '-'}</b></span><span>ロス <b ${r.lost?'style="color:var(--ng)"':''}>${r.lost ?? '-'}</b></span>
+          ${i.result ? `<span>断 <b>${r.outages}</b>回</span><span>最大 <b>${r.max_outage_ms}</b>ms</span>` : ''}</div>
+        <div class="t2" style="margin-top:4px">${esc(i.state)}${i.file ? ' ・ ' + fileLink(e.folder, i.file) : ''}</div>
+        ${i.error ? `<div class="small" style="color:var(--ng)">${esc(i.error)}</div>` : ''}${i.note ? `<div class="small muted">${esc(i.note)}</div>` : ''}
+      </div>`; }).join('') + `</div>`;
+  }
+  if (w.teraterm.length){
+    h += `<div class="sect">Tera Term</div><div class="tiles">` + w.teraterm.map(t => {
+      const cls = t.state === 'エラー' ? 'err' : t.state === '完了' ? 'ok' : /作業中/.test(t.state) ? 'ok' : 'run';
+      return `<div class="tile ${cls}"><div class="t1">${esc(t.device)}</div>
+        <div class="t2">${esc(t.via)}${t.own_commands?' ・ 個別コマンド':''}</div>
+        <div style="margin-top:6px;font-weight:600;font-size:13px">${esc(t.state)}</div>
+        ${t.log ? `<div class="t2">${fileLink(w.folder, t.log)}</div>` : ''}
+        ${t.error ? `<div class="small" style="color:var(--ng)">${esc(t.error)}</div>` : ''}</div>`; }).join('') + `</div>`;
+    const outs = w.teraterm.filter(t => t.outputs.some(o => o.output));
+    if (outs.length) h += `<details style="margin-top:12px"><summary class="small">コマンドの出力を見る</summary>` + outs.map(t =>
+      `<div style="margin-top:8px"><b class="small">${esc(t.device)}</b>${t.outputs.map(o => `<details><summary><span class="phase">${o.phase}</span>${esc(o.command)}</summary><pre>${esc(o.output || '(出力なし)')}</pre></details>`).join('')}</div>`).join('') + `</details>`;
+  }
+  h += `<details style="margin-top:12px" ${w.state==='エラー'?'open':''}><summary class="small">経過ログ</summary><div class="log" id="ws-log" style="height:auto;max-height:280px;margin-top:6px">${w.events.map(ev => `<div class="l-${ev.level}">${hhmmss(ev.ts)}  ${esc(ev.msg)}</div>`).join('')}</div></details>`;
+  const keepOpen = [...document.querySelectorAll('#ws-run-view details')].map(d => d.open);
+  $('#ws-run-view').innerHTML = h;
+  document.querySelectorAll('#ws-run-view details').forEach((d, i) => { if (keepOpen[i]) d.open = true; });
+  const lg = $('#ws-log'); if (lg) lg.scrollTop = lg.scrollHeight;
+  if (active && $('#v-work').classList.contains('on')) workTimer = setTimeout(pollWork, 1000);
+}
+// 経過時間は1秒ごとに画面だけで進める
+setInterval(() => { const t = $('#ws-timer'); if (t && !t.dataset.fin) t.textContent = hms(Date.now()/1000 - +t.dataset.base); }, 1000);
+// 開発者向け: シミュレーションボタンの表示
+if (lsGet('nwf-dev') === '1') document.body.classList.add('dev');
+
+initSaveBoxes();
+loadWorkTab();
+</script>
+</body>
+</html>
